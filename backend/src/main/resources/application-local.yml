@@ -15,6 +15,11 @@ spring:
       ddl-auto: update
     show-sql: false
 
+adoud:
+  modules:
+    embedded:
+      enabled: false
+
 logging:
   level:
     com.adoud: INFO
