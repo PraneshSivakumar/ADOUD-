@@ -1,0 +1,21 @@
+# PostgreSQL profile (for Docker Compose, local PostgreSQL, or Supabase PostgreSQL)
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/adoud}
+    driver-class-name: org.postgresql.Driver
+    username: ${DB_USERNAME:adoud}
+    password: ${DB_PASSWORD:adoud_dev_password}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 10000
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+logging:
+  level:
+    com.adoud: INFO
+    software.amazon.awssdk: WARN

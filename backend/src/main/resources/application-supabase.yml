@@ -1,0 +1,28 @@
+# Supabase PostgreSQL profile
+# Activate with: --spring.profiles.active=supabase
+spring:
+  datasource:
+    url: jdbc:postgresql://${SUPABASE_DB_HOST:localhost}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=${SUPABASE_DB_SSLMODE:require}
+    driver-class-name: org.postgresql.Driver
+    username: ${SUPABASE_DB_USERNAME:postgres}
+    password: ${SUPABASE_DB_PASSWORD:}
+    hikari:
+      pool-name: AdoudSupabasePool
+      maximum-pool-size: 10
+      minimum-idle: 2
+      connection-timeout: 10000
+      idle-timeout: 300000
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          lob:
+            non_contextual_creation: true
+
+logging:
+  level:
+    com.adoud: INFO
+    software.amazon.awssdk: WARN

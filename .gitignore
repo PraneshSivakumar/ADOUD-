@@ -1,0 +1,40 @@
+# Environment / Secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+credentials
+aws-credentials*
+
+# Backend (Java / Maven / Local H2 DB)
+backend/target/
+backend/*.log
+backend/data/
+data/
+*.mv.db
+*.lock.db
+*.trace.db
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+!backend/.mvn/wrapper/maven-wrapper.jar
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/*.log
+
+# IDE / OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+
+# LocalStack / Docker volumes
+localstack-data/
+postgres-data/
