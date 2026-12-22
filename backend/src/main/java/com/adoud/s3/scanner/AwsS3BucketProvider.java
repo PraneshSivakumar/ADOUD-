@@ -4,7 +4,7 @@ import com.adoud.config.AdoudS3Properties;
 import com.adoud.s3.scanner.BucketInspectionResult.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.stereotype.Component;
 import software.amazon.awssdk.core.exception.SdkClientException;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -21,7 +21,7 @@ import java.util.Locale;
  * so API failures never produce false "missing encryption/policy/logging" findings.
  */
 @Component
-@ConditionalOnBean(S3Client.class)
+@ConditionalOnExpression("!'demo'.equalsIgnoreCase('${adoud.s3.mode:localstack}')")
 public class AwsS3BucketProvider implements S3BucketProvider {
 
     private static final Logger log = LoggerFactory.getLogger(AwsS3BucketProvider.class);
