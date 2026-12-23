@@ -17,6 +17,8 @@ export function FindingDetailPage({ showToast, demoMode }) {
   const [verifying, setVerifying] = useState(false);
   const [simulating, setSimulating] = useState(false);
   const [verifyResult, setVerifyResult] = useState(null);
+  const [checkedSteps, setCheckedSteps] = useState({});
+  const [stepWarning, setStepWarning] = useState(null);
   const [error, setError] = useState(null);
 
   const load = useCallback(async () => {
@@ -25,6 +27,8 @@ export function FindingDetailPage({ showToast, demoMode }) {
     try {
       const f = await s3Api.getFinding(findingId);
       setFinding(f);
+      setCheckedSteps({});
+      setStepWarning(null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -36,7 +40,29 @@ export function FindingDetailPage({ showToast, demoMode }) {
     load();
   }, [load]);
 
+  const parsedSteps = (finding?.remediationSteps || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const consoleSteps = parsedSteps.filter((l) => !l.startsWith('CLI:'));
+  const cliStep = parsedSteps.find((l) => l.startsWith('CLI:'));
+  const completedStepCount = consoleSteps.filter((_, idx) => Boolean(checkedSteps[idx])).length;
+  const allStepsCompleted =
+    consoleSteps.length === 0 || completedStepCount === consoleSteps.length;
+
   const handleVerifyFix = async () => {
+    if (finding?.status === 'RESOLVED') {
+      if (showToast) showToast('This finding is already RESOLVED.', 'info');
+      return;
+    }
+    if (!allStepsCompleted) {
+      const msg = `Complete and check off all ${consoleSteps.length} remediation steps below before verifying (${completedStepCount}/${consoleSteps.length} done).`;
+      setStepWarning(msg);
+      if (showToast) showToast(msg, 'error');
+      return;
+    }
+    setStepWarning(null);
     setVerifying(true);
     setVerifyResult(null);
     try {
@@ -56,6 +82,13 @@ export function FindingDetailPage({ showToast, demoMode }) {
   };
 
   const handleSimulateDemoFix = async () => {
+    if (!allStepsCompleted) {
+      const msg = `Check off all ${consoleSteps.length} remediation steps first before simulating/verifying the fix.`;
+      setStepWarning(msg);
+      if (showToast) showToast(msg, 'error');
+      return;
+    }
+    setStepWarning(null);
     setSimulating(true);
     try {
       const msg = await s3Api.simulateDemoFix(findingId);
@@ -71,14 +104,6 @@ export function FindingDetailPage({ showToast, demoMode }) {
   if (error) return <ErrorBanner title="Finding Error" message={error} onRetry={load} />;
 
   const isResolved = finding.status === 'RESOLVED';
-
-  const parsedSteps = (finding.remediationSteps || '')
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  const consoleSteps = parsedSteps.filter((l) => !l.startsWith('CLI:'));
-  const cliStep = parsedSteps.find((l) => l.startsWith('CLI:'));
 
   return (
     <>
@@ -117,10 +142,11 @@ export function FindingDetailPage({ showToast, demoMode }) {
           <button
             className="btn btn-primary"
             onClick={handleVerifyFix}
-            disabled={verifying}
+            disabled={verifying || isResolved}
+            title={!allStepsCompleted && !isResolved ? 'Complete all remediation steps below first' : undefined}
           >
             {verifying ? <span className="spinner spinner-sm" /> : <ShieldCheck size={15} />}
-            {verifying ? 'Re-scanning & Verifying…' : 'Verify Fix'}
+            {isResolved ? 'Already Resolved' : verifying ? 'Re-scanning & Verifying…' : 'Verify Fix'}
           </button>
         </div>
       </div>
@@ -135,6 +161,16 @@ export function FindingDetailPage({ showToast, demoMode }) {
         <span className={`wf-step ${isResolved ? 'done' : ''}`}>6. Verify</span>
         <span className={`wf-step ${isResolved ? 'done' : ''}`}>7. Resolve</span>
       </div>
+
+      {stepWarning && (
+        <div className="error-banner">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Complete Remediation Steps First</strong>
+            <div style={{ fontSize: 12.5, marginTop: 2 }}>{stepWarning}</div>
+          </div>
+        </div>
+      )}
 
       {verifyResult && (
         <div
@@ -184,45 +220,66 @@ export function FindingDetailPage({ showToast, demoMode }) {
             <p style={{ margin: '6px 0 0', color: 'var(--text-secondary)' }}>{finding.recommendation}</p>
           </div>
           <div>
-            <h3 className="card-title">Step-by-Step Procedure to Resolve</h3>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <h3 className="card-title">Step-by-Step Procedure to Resolve</h3>
+              {!isResolved && consoleSteps.length > 0 && (
+                <span className="mono" style={{ fontSize: 12, fontWeight: 700, color: allStepsCompleted ? '#059669' : '#AB3F05' }}>
+                  {completedStepCount} / {consoleSteps.length} steps cleared
+                </span>
+              )}
+            </div>
             <p style={{ margin: '4px 0 10px', fontSize: 12.5, color: 'var(--text-muted)' }}>
-              Follow these steps in order in your AWS Console (or LocalStack CLI), then click <strong>Verify Fix</strong> above.
+              Follow and check off each step in order in your AWS Console (or LocalStack CLI), then click <strong>Verify Fix</strong> above.
             </p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {consoleSteps.map((step, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'flex-start',
-                    gap: 10,
-                    padding: '10px 12px',
-                    background: 'var(--bg-page)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 8,
-                  }}
-                >
-                  <span
+              {consoleSteps.map((step, idx) => {
+                const isDone = isResolved || Boolean(checkedSteps[idx]);
+                return (
+                  <label
+                    key={idx}
                     style={{
-                      width: 22,
-                      height: 22,
-                      borderRadius: '50%',
-                      background: 'var(--brand-gradient)',
-                      color: '#161311',
-                      fontWeight: 800,
-                      fontSize: 11.5,
-                      display: 'grid',
-                      placeItems: 'center',
-                      flexShrink: 0,
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: 10,
+                      padding: '10px 12px',
+                      background: isDone ? 'var(--ok-bg)' : 'var(--bg-page)',
+                      border: `1px solid ${isDone ? 'var(--ok-bd)' : 'var(--border)'}`,
+                      borderRadius: 8,
+                      cursor: isResolved ? 'default' : 'pointer',
                     }}
                   >
-                    {idx + 1}
-                  </span>
-                  <span style={{ fontSize: 13, color: 'var(--text-primary)' }}>
-                    {step.replace(/^\d+\.\s*/, '')}
-                  </span>
-                </div>
-              ))}
+                    <input
+                      type="checkbox"
+                      checked={isDone}
+                      disabled={isResolved}
+                      onChange={(e) => {
+                        setStepWarning(null);
+                        setCheckedSteps((prev) => ({ ...prev, [idx]: e.target.checked }));
+                      }}
+                      style={{ marginTop: 3, width: 16, height: 16, accentColor: '#EC9209', flexShrink: 0 }}
+                    />
+                    <span
+                      style={{
+                        width: 22,
+                        height: 22,
+                        borderRadius: '50%',
+                        background: isDone ? '#059669' : 'var(--brand-gradient)',
+                        color: isDone ? '#FFFFFF' : '#161311',
+                        fontWeight: 800,
+                        fontSize: 11.5,
+                        display: 'grid',
+                        placeItems: 'center',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {idx + 1}
+                    </span>
+                    <span style={{ fontSize: 13, color: 'var(--text-primary)', textDecoration: isDone && !isResolved ? 'line-through' : 'none' }}>
+                      {step.replace(/^\d+\.\s*/, '')}
+                    </span>
+                  </label>
+                );
+              })}
               <div
                 style={{
                   display: 'flex',
