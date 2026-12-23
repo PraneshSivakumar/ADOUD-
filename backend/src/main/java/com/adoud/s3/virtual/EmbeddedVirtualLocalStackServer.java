@@ -42,7 +42,7 @@ public class EmbeddedVirtualLocalStackServer {
     @PostConstruct
     public void start() {
         try {
-            server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
+            server = HttpServer.create(new InetSocketAddress(port), 0);
             server.createContext("/", this::handleRequest);
             server.setExecutor(Executors.newFixedThreadPool(4));
             server.start();
