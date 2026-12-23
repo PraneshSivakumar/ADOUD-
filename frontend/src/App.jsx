@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate, Link } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useLocation, useNavigate, Link } from 'react-router-dom';
 import { Menu, AlertTriangle, CheckCircle2, AlertCircle } from 'lucide-react';
 import { Sidebar } from './components/Sidebar';
 import { Toast } from './components/Common';
@@ -85,10 +85,6 @@ function AppLayout() {
     setSession(null);
     navigate('/login');
   };
-
-  if (location.pathname !== '/login' && sessionStorage.getItem('adoud_logged_in') !== '1') {
-    return <Navigate to="/login" replace />;
-  }
 
   if (location.pathname === '/login') {
     return (
