@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Shield, KeyRound, Server, Eye, EyeOff, ArrowRight, Info, AlertTriangle } from 'lucide-react';
 import { authApi } from '../api/authApi';
@@ -17,6 +17,10 @@ export function LoginPage({ onLoginSuccess, showToast }) {
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
+
+  useEffect(() => {
+    authApi.getSession().catch(() => {});
+  }, []);
 
   const submitLogin = async (verifyConnection = true) => {
     setSubmitting(true);
@@ -240,7 +244,7 @@ export function LoginPage({ onLoginSuccess, showToast }) {
           <button type="submit" className="btn btn-primary" disabled={submitting} style={{ marginTop: 4, padding: '10px 16px' }}>
             {submitting ? <span className="spinner spinner-sm" /> : <ArrowRight size={15} />}
             {submitting
-              ? 'Verifying & Signing In…'
+              ? 'Waking server & verifying… (up to 2 min on free tier)'
               : mode === 'aws'
               ? 'Sign In with AWS Account'
               : 'Sign In with LocalStack'}
