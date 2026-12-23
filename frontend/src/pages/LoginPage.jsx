@@ -234,14 +234,6 @@ export function LoginPage({ onLoginSuccess, showToast }) {
                 <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
                 <div style={{ fontSize: 12.5 }}>{error}</div>
               </div>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={submitting}
-                onClick={() => submitLogin(false)}
-              >
-                Continue to Prototype Dashboard Anyway (Verify Later)
-              </button>
             </div>
           )}
 

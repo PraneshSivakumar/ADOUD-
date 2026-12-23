@@ -39,6 +39,9 @@ adoud:
     region: ${AWS_REGION:ap-south-1}
     endpoint-url: ${AWS_ENDPOINT_URL:}
     path-style-access: false
+  virtual-localstack:
+    enabled: ${ADOUD_VIRTUAL_LOCALSTACK_ENABLED:true}
+    port: 4566
 
 logging:
   level:

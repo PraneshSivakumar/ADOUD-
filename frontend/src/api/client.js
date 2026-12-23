@@ -10,7 +10,7 @@ export class ApiError extends Error {
 
 export async function apiRequest(path, options = {}) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || 25000);
+  const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || 65000);
 
   try {
     const res = await fetch(`${API_BASE}${path}`, {
