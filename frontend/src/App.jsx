@@ -11,6 +11,7 @@ import { FindingDetailPage } from './pages/FindingDetailPage';
 import { ScanHistoryPage } from './pages/ScanHistoryPage';
 import { ServicePlaceholderPage } from './pages/ServicePlaceholderPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { LocalStackLabPage } from './pages/LocalStackLabPage';
 import { LoginPage } from './pages/LoginPage';
 import { Ec2ModulePage } from './pages/Ec2ModulePage';
 import { IamModulePage } from './pages/IamModulePage';
@@ -28,6 +29,7 @@ const ROUTE_TITLES = {
   '/iam': { title: 'IAM Security', subtitle: 'IAM user, role, policy & MFA auditing (Port 8081)' },
   '/cloudtrail': { title: 'CloudTrail Activity', subtitle: 'API trail ingestion & threat detection (Port 8083)' },
   '/cloudwatch': { title: 'CloudWatch Monitoring', subtitle: 'Metrics, logs, alarms & anomaly detection (Port 8084)' },
+  '/localstack-lab': { title: 'LocalStack Process Lab', subtitle: 'Interactive LocalStack architecture, error handling & Verify Fix walkthrough' },
   '/settings': { title: 'Settings & Connection', subtitle: 'AWS SDK v2 mode, LocalStack endpoint & audit logs' },
 };
 
@@ -204,6 +206,7 @@ function AppLayout() {
             <Route path="/iam" element={<IamModulePage showToast={showToast} />} />
             <Route path="/cloudtrail" element={<CloudTrailModulePage showToast={showToast} />} />
             <Route path="/cloudwatch" element={<CloudWatchModulePage showToast={showToast} />} />
+            <Route path="/localstack-lab" element={<LocalStackLabPage />} />
             <Route path="/settings" element={<SettingsPage showToast={showToast} />} />
           </Routes>
         </main>

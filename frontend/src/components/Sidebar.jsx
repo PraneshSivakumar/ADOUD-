@@ -11,6 +11,7 @@ import {
   History,
   Settings,
   LogOut,
+  BookOpen,
 } from 'lucide-react';
 
 const mainLinks = [
@@ -81,6 +82,14 @@ export function Sidebar({ isOpen, onClose, dataSource, session, onLogout }) {
           ))}
 
           <div className="nav-section-label">System</div>
+          <NavLink
+            to="/localstack-lab"
+            onClick={onClose}
+            className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}
+          >
+            <BookOpen size={17} />
+            <span>LocalStack Lab</span>
+          </NavLink>
           <NavLink
             to="/settings"
             onClick={onClose}
