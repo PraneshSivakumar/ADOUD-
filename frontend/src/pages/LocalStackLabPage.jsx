@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { Play, RotateCcw, CheckCircle2, AlertTriangle, Server, ShieldAlert } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Play, RotateCcw, CheckCircle2, AlertTriangle, Server, ShieldAlert, Plus, Trash2, RefreshCw } from 'lucide-react';
 import { SeverityBadge, StatusBadge } from '../components/Common';
+import { apiRequest } from '../api/client';
 
 const INITIAL_CONFIG = {
   bpa: false,
@@ -17,7 +18,91 @@ const INITIAL_FINDINGS = [
 ];
 
 export function LocalStackLabPage() {
+  const [liveBuckets, setLiveBuckets] = useState([]);
+  const [selectedBucket, setSelectedBucket] = useState('');
+  const [newBucketName, setNewBucketName] = useState('');
+  const [liveBusy, setLiveBusy] = useState(false);
+  const [liveMessage, setLiveMessage] = useState(null);
+  const [liveError, setLiveError] = useState(null);
+
   const [envMode, setEnvMode] = useState('localstack');
+
+  const loadLiveBuckets = useCallback(async () => {
+    setLiveError(null);
+    try {
+      const list = await apiRequest('/virtual-s3/buckets');
+      const arr = Array.isArray(list) ? list : [];
+      setLiveBuckets(arr);
+      if (arr.length > 0 && (!selectedBucket || !arr.includes(selectedBucket))) {
+        setSelectedBucket(arr[0]);
+      } else if (arr.length === 0) {
+        setSelectedBucket('');
+      }
+    } catch (err) {
+      setLiveError(err.message);
+    }
+  }, [selectedBucket]);
+
+  useEffect(() => {
+    loadLiveBuckets();
+  }, [loadLiveBuckets]);
+
+  const handleCreateLiveBucket = async (e) => {
+    e.preventDefault();
+    if (!newBucketName.trim()) return;
+    setLiveBusy(true);
+    setLiveError(null);
+    setLiveMessage(null);
+    try {
+      const res = await apiRequest('/virtual-s3/buckets', {
+        method: 'POST',
+        body: JSON.stringify({ bucketName: newBucketName.trim() }),
+      });
+      setLiveMessage(`Created '${res.bucketName}' in LocalStack. Go to S3 Security and click Scan All Buckets!`);
+      setSelectedBucket(res.bucketName);
+      setNewBucketName('');
+      await loadLiveBuckets();
+    } catch (err) {
+      setLiveError(err.message);
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const handleDeleteLiveBucket = async (name) => {
+    setLiveBusy(true);
+    setLiveError(null);
+    setLiveMessage(null);
+    try {
+      await apiRequest(`/virtual-s3/buckets/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      setLiveMessage(`Deleted '${name}' from LocalStack.`);
+      await loadLiveBuckets();
+    } catch (err) {
+      setLiveError(err.message);
+    } finally {
+      setLiveBusy(false);
+    }
+  };
+
+  const handleMutateLiveConfig = async (category, secure) => {
+    if (!selectedBucket) return;
+    setLiveBusy(true);
+    setLiveError(null);
+    setLiveMessage(null);
+    try {
+      await apiRequest(`/virtual-s3/buckets/${encodeURIComponent(selectedBucket)}/config`, {
+        method: 'PUT',
+        body: JSON.stringify({ category, secure }),
+      });
+      setLiveMessage(
+        `${category} on '${selectedBucket}' set to ${secure ? 'SECURE (Fixed)' : 'MISCONFIGURED (Issue Created)'}. Click Scan All Buckets or Verify Fix!`
+      );
+    } catch (err) {
+      setLiveError(err.message);
+    } finally {
+      setLiveBusy(false);
+    }
+  };
   const [config, setConfig] = useState(INITIAL_CONFIG);
   const [findings, setFindings] = useState(INITIAL_FINDINGS);
   const [activeStep, setActiveStep] = useState(0);
@@ -128,6 +213,108 @@ export function LocalStackLabPage() {
 
   return (
     <>
+      <div className="card" style={{ marginBottom: 16 }}>
+        <div className="card-header">
+          <div>
+            <div className="card-title">Live LocalStack Bucket &amp; Issue Creator (Universal)</div>
+            <div className="card-sub">
+              Create buckets and trigger or fix real S3 misconfigurations directly on your active LocalStack endpoint (localhost:4566).
+            </div>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={loadLiveBuckets} disabled={liveBusy}>
+            <RefreshCw size={13} /> Refresh Buckets
+          </button>
+        </div>
+
+        <form onSubmit={handleCreateLiveBucket} style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <input
+            className="input mono"
+            style={{ flex: 1, minWidth: 220 }}
+            value={newBucketName}
+            onChange={(e) => setNewBucketName(e.target.value)}
+            placeholder="new-bucket-name (lowercase, e.g. my-test-bucket)"
+          />
+          <button type="submit" className="btn btn-primary btn-sm" disabled={liveBusy || !newBucketName.trim()}>
+            <Plus size={14} /> Create Bucket in LocalStack
+          </button>
+        </form>
+
+        {liveError && (
+          <div className="error-banner" style={{ marginBottom: 12 }}>
+            <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+            <div style={{ fontSize: 12.5 }}>{liveError}</div>
+          </div>
+        )}
+        {liveMessage && (
+          <div className="kv-box" style={{ marginBottom: 12, borderColor: '#059669', background: 'var(--ok-bg)', fontSize: 12.5 }}>
+            {liveMessage}
+          </div>
+        )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+          <label className="kv-label" style={{ margin: 0 }}>Target LocalStack Bucket:</label>
+          <select
+            className="select mono"
+            value={selectedBucket}
+            onChange={(e) => setSelectedBucket(e.target.value)}
+            disabled={liveBuckets.length === 0}
+          >
+            {liveBuckets.length === 0 ? (
+              <option value="">No buckets in LocalStack yet — create one above</option>
+            ) : (
+              liveBuckets.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))
+            )}
+          </select>
+          {selectedBucket && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={liveBusy}
+              onClick={() => handleDeleteLiveBucket(selectedBucket)}
+            >
+              <Trash2 size={13} /> Delete Bucket
+            </button>
+          )}
+        </div>
+
+        {selectedBucket && (
+          <div className="detail-kv" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))' }}>
+            {[
+              { category: 'PUBLIC_ACCESS', label: 'Block Public Access' },
+              { category: 'BUCKET_POLICY', label: 'Bucket Policy' },
+              { category: 'ACL', label: 'Bucket ACL' },
+              { category: 'ENCRYPTION', label: 'Default Encryption' },
+              { category: 'VERSIONING', label: 'Versioning' },
+              { category: 'LOGGING', label: 'Server Access Logging' },
+            ].map((item) => (
+              <div key={item.category} className="kv-box" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <div style={{ fontWeight: 600, fontSize: 13 }}>{item.label}</div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    disabled={liveBusy}
+                    onClick={() => handleMutateLiveConfig(item.category, false)}
+                  >
+                    Create Issue
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    disabled={liveBusy}
+                    onClick={() => handleMutateLiveConfig(item.category, true)}
+                  >
+                    Apply Fix
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="hero-strip">
         <div>
           <h2>LocalStack Virtual Process &amp; Remediation Lab</h2>

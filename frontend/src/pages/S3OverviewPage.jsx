@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Play,
   ArrowUpDown,
+  AlertTriangle,
 } from 'lucide-react';
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip, Legend } from 'recharts';
 import { s3Api } from '../api/s3Api';
@@ -146,6 +147,35 @@ export function S3OverviewPage({ showToast, onMetaChange }) {
       </div>
 
       {/* 8 S3 Overview KPI Cards */}
+      {(overview.connectionStatus === 'DISCONNECTED' || overview.connectionStatus === 'ERROR') && (
+        <div className="error-banner">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>S3 Connection Error ({overview.connectionStatus})</strong>
+            <div style={{ fontSize: 12.5, marginTop: 2 }}>
+              {overview.connectionMessage || 'Unable to reach S3 endpoint. Start LocalStack / Virtual Cloud on port 4566 and click Refresh.'}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {overview.openFindings > 0 && (
+        <div className="error-banner" style={{ justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <ShieldAlert size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+            <div>
+              <strong>{overview.openFindings} Open Security Issue(s) Detected</strong>
+              <div style={{ fontSize: 12.5, marginTop: 2 }}>
+                Click <strong>View &amp; Resolve Issues</strong> to inspect evidence, follow step-by-step fixes, and verify remediation.
+              </div>
+            </div>
+          </div>
+          <Link to="/findings" className="btn btn-primary btn-sm">
+            View &amp; Resolve Issues
+          </Link>
+        </div>
+      )}
+
       <div className="kpi-grid">
         <StatCard label="Total Buckets" value={overview.totalBuckets} icon={Database} accent />
         <StatCard label="Secure Buckets" value={overview.secureBuckets} icon={ShieldCheck} accent />

@@ -15,143 +15,8 @@ const PORT = Number(process.env.VIRTUAL_CLOUD_PORT || 4566);
 const VALID_ACCESS_KEYS = new Set(['virt-adoud-01', 'test']);
 const NS = 'http://s3.amazonaws.com/doc/2006-03-01/';
 
-const buckets = new Map([
-  [
-    'adoud-prod-secure-vault',
-    {
-      name: 'adoud-prod-secure-vault',
-      creationDate: '2026-09-15T10:00:00.000Z',
-      region: 'us-east-1',
-      pab: { blockPublicAcls: true, ignorePublicAcls: true, blockPublicPolicy: true, restrictPublicBuckets: true },
-      policy: JSON.stringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Sid: 'DenyInsecureTransport',
-            Effect: 'Deny',
-            Principal: '*',
-            Action: 's3:*',
-            Resource: ['arn:aws:s3:::adoud-prod-secure-vault/*'],
-            Condition: { Bool: { 'aws:SecureTransport': 'false' } },
-          },
-        ],
-      }),
-      ownership: 'BucketOwnerEnforced',
-      acl: { ownerId: 'virt-owner-01', ownerName: 'virt-adoud-01', grants: [] },
-      encryption: { sseAlgorithm: 'AES256', bucketKeyEnabled: true },
-      versioning: 'Enabled',
-      logging: { targetBucket: 'adoud-central-access-logs', targetPrefix: 'prod-secure-vault/' },
-    },
-  ],
-  [
-    'adoud-central-access-logs',
-    {
-      name: 'adoud-central-access-logs',
-      creationDate: '2026-08-01T08:30:00.000Z',
-      region: 'us-east-1',
-      pab: { blockPublicAcls: true, ignorePublicAcls: true, blockPublicPolicy: true, restrictPublicBuckets: true },
-      policy: null,
-      ownership: 'BucketOwnerPreferred',
-      acl: {
-        ownerId: 'virt-owner-01',
-        ownerName: 'virt-adoud-01',
-        grants: [
-          { type: 'CanonicalUser', id: 'virt-owner-01', displayName: 'virt-adoud-01', permission: 'FULL_CONTROL' },
-          { type: 'Group', uri: 'http://acs.amazonaws.com/groups/s3/LogDelivery', permission: 'WRITE' },
-        ],
-      },
-      encryption: { sseAlgorithm: 'AES256', bucketKeyEnabled: true },
-      versioning: 'Enabled',
-      logging: { targetBucket: 'adoud-central-access-logs', targetPrefix: 'self-logs/' },
-    },
-  ],
-  [
-    'adoud-public-web-assets',
-    {
-      name: 'adoud-public-web-assets',
-      creationDate: '2026-10-12T14:20:00.000Z',
-      region: 'us-east-1',
-      pab: { blockPublicAcls: false, ignorePublicAcls: false, blockPublicPolicy: false, restrictPublicBuckets: false },
-      policy: JSON.stringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Sid: 'PublicReadAndWriteRisk',
-            Effect: 'Allow',
-            Principal: '*',
-            Action: ['s3:GetObject', 's3:PutObject'],
-            Resource: 'arn:aws:s3:::adoud-public-web-assets/*',
-          },
-        ],
-      }),
-      ownership: 'ObjectWriter',
-      acl: {
-        ownerId: 'virt-owner-01',
-        ownerName: 'virt-adoud-01',
-        grants: [
-          { type: 'CanonicalUser', id: 'virt-owner-01', displayName: 'virt-adoud-01', permission: 'FULL_CONTROL' },
-        ],
-      },
-      encryption: null,
-      versioning: null,
-      logging: null,
-    },
-  ],
-  [
-    'adoud-legacy-uploads',
-    {
-      name: 'adoud-legacy-uploads',
-      creationDate: '2026-07-04T09:15:00.000Z',
-      region: 'us-east-1',
-      pab: null,
-      policy: null,
-      ownership: 'ObjectWriter',
-      acl: {
-        ownerId: 'virt-owner-01',
-        ownerName: 'virt-adoud-01',
-        grants: [
-          { type: 'CanonicalUser', id: 'virt-owner-01', displayName: 'virt-adoud-01', permission: 'FULL_CONTROL' },
-          { type: 'Group', uri: 'http://acs.amazonaws.com/groups/global/AllUsers', permission: 'READ' },
-        ],
-      },
-      encryption: { sseAlgorithm: 'AES256', bucketKeyEnabled: false },
-      versioning: 'Suspended',
-      logging: null,
-    },
-  ],
-  [
-    'adoud-analytics-staging',
-    {
-      name: 'adoud-analytics-staging',
-      creationDate: '2026-11-01T11:45:00.000Z',
-      region: 'us-east-1',
-      pab: { blockPublicAcls: true, ignorePublicAcls: true, blockPublicPolicy: false, restrictPublicBuckets: true },
-      policy: JSON.stringify({
-        Version: '2012-10-17',
-        Statement: [
-          {
-            Sid: 'OverlyBroadAdminPolicy',
-            Effect: 'Allow',
-            Principal: { AWS: 'arn:aws:iam::123456789012:root' },
-            Action: 's3:*',
-            Resource: ['arn:aws:s3:::adoud-analytics-staging', 'arn:aws:s3:::adoud-analytics-staging/*'],
-          },
-        ],
-      }),
-      ownership: 'BucketOwnerPreferred',
-      acl: {
-        ownerId: 'virt-owner-01',
-        ownerName: 'virt-adoud-01',
-        grants: [
-          { type: 'CanonicalUser', id: 'virt-owner-01', displayName: 'virt-adoud-01', permission: 'FULL_CONTROL' },
-        ],
-      },
-      encryption: { sseAlgorithm: 'AES256', bucketKeyEnabled: true },
-      versioning: 'Enabled',
-      logging: null,
-    },
-  ],
-]);
+// Starts empty (0 buckets) so issues appear only after the user manually creates buckets/configs.
+const buckets = new Map();
 
 function sendXml(res, status, xml) {
   res.writeHead(status, { 'Content-Type': 'application/xml' });
@@ -179,7 +44,7 @@ function extractAccessKey(req) {
   return match ? match[1] : null;
 }
 
-const server = http.createServer((req, res) => {
+const server = http.createServer(async (req, res) => {
   const parsed = new URL(req.url, `http://localhost:${PORT}`);
   const amzTarget = req.headers['x-amz-target'] || '';
 
@@ -304,10 +169,130 @@ const server = http.createServer((req, res) => {
   }
 
   const bucketName = decodeURIComponent(pathParts[0]);
+
+  // Helper to read raw body for PUT operations
+  const readBody = () =>
+    new Promise((resolve) => {
+      let body = '';
+      req.on('data', (chunk) => (body += chunk));
+      req.on('end', () => resolve(body));
+    });
+
+  // CreateBucket: PUT /<bucket>
+  if (req.method === 'PUT' && pathParts.length === 1 && Array.from(query.keys()).length === 0) {
+    if (!buckets.has(bucketName)) {
+      buckets.set(bucketName, {
+        name: bucketName,
+        creationDate: new Date().toISOString(),
+        region: 'us-east-1',
+        pab: null,
+        policy: null,
+        ownership: 'ObjectWriter',
+        acl: { ownerId: 'virt-owner-01', ownerName: 'virt-adoud-01', grants: [] },
+        encryption: null,
+        versioning: null,
+        logging: null,
+      });
+    }
+    res.writeHead(200, { Location: `/${bucketName}` });
+    res.end();
+    return;
+  }
+
   const bucket = buckets.get(bucketName);
   if (!bucket) {
     sendError(res, 404, 'NoSuchBucket', `The specified bucket '${bucketName}' does not exist.`);
     return;
+  }
+
+  // DeleteBucket: DELETE /<bucket>
+  if (req.method === 'DELETE' && pathParts.length === 1 && Array.from(query.keys()).length === 0) {
+    buckets.delete(bucketName);
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  // Mutating S3 subresource operations (PUT / DELETE) so users can manually create or fix issues
+  if (req.method === 'PUT') {
+    const body = await readBody();
+    if (query.has('publicAccessBlock')) {
+      const parseBool = (tag) => new RegExp(`<${tag}>\\s*true\\s*</${tag}>`, 'i').test(body);
+      bucket.pab = {
+        blockPublicAcls: parseBool('BlockPublicAcls'),
+        ignorePublicAcls: parseBool('IgnorePublicAcls'),
+        blockPublicPolicy: parseBool('BlockPublicPolicy'),
+        restrictPublicBuckets: parseBool('RestrictPublicBuckets'),
+      };
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+    if (query.has('policy')) {
+      bucket.policy = body || null;
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    if (query.has('encryption')) {
+      const algoMatch = body.match(/<SSEAlgorithm>\s*([^<]+)\s*<\/SSEAlgorithm>/i);
+      bucket.encryption = { sseAlgorithm: algoMatch ? algoMatch[1].trim() : 'AES256', bucketKeyEnabled: true };
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+    if (query.has('versioning')) {
+      const statusMatch = body.match(/<Status>\s*([^<]+)\s*<\/Status>/i);
+      bucket.versioning = statusMatch ? statusMatch[1].trim() : 'Enabled';
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+    if (query.has('logging')) {
+      const targetMatch = body.match(/<TargetBucket>\s*([^<]+)\s*<\/TargetBucket>/i);
+      if (targetMatch) {
+        const prefixMatch = body.match(/<TargetPrefix>\s*([^<]+)\s*<\/TargetPrefix>/i);
+        bucket.logging = {
+          targetBucket: targetMatch[1].trim(),
+          targetPrefix: prefixMatch ? prefixMatch[1].trim() : `${bucketName}/`,
+        };
+      } else {
+        bucket.logging = null;
+      }
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+    if (query.has('acl')) {
+      const canned = (req.headers['x-amz-acl'] || '').toLowerCase();
+      if (canned === 'public-read' || canned === 'public-read-write') {
+        bucket.acl = {
+          ownerId: 'virt-owner-01',
+          ownerName: 'virt-adoud-01',
+          grants: [
+            { type: 'Group', uri: 'http://acs.amazonaws.com/groups/global/AllUsers', permission: canned === 'public-read-write' ? 'WRITE' : 'READ' },
+          ],
+        };
+      } else {
+        bucket.acl = {
+          ownerId: 'virt-owner-01',
+          ownerName: 'virt-adoud-01',
+          grants: [
+            { type: 'CanonicalUser', id: 'virt-owner-01', displayName: 'virt-adoud-01', permission: 'FULL_CONTROL' },
+          ],
+        };
+      }
+      res.writeHead(200);
+      res.end();
+      return;
+    }
+  }
+
+  if (req.method === 'DELETE') {
+    if (query.has('publicAccessBlock')) { bucket.pab = null; res.writeHead(204); res.end(); return; }
+    if (query.has('policy')) { bucket.policy = null; res.writeHead(204); res.end(); return; }
+    if (query.has('encryption')) { bucket.encryption = null; res.writeHead(204); res.end(); return; }
+    if (query.has('logging')) { bucket.logging = null; res.writeHead(204); res.end(); return; }
   }
 
   if (req.method === 'GET') {

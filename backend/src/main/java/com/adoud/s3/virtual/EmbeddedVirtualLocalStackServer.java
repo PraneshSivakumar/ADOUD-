@@ -89,10 +89,69 @@ public class EmbeddedVirtualLocalStackServer {
         }
 
         String bucketName = path.replaceAll("^/+", "").split("/", 2)[0];
+
+        if ("PUT".equalsIgnoreCase(method) && params.isEmpty() && !path.replaceAll("^/+", "").contains("/")) {
+            buckets.computeIfAbsent(bucketName, n -> new VirtualBucket(
+                n, java.time.Instant.now().toString(), "us-east-1",
+                false, false, null, false, false, null, null
+            ));
+            sendResponse(ex, 200, "application/xml", "");
+            return;
+        }
+
         VirtualBucket b = buckets.get(bucketName);
         if (b == null) {
             sendError(ex, 404, "NoSuchBucket", "The specified bucket does not exist");
             return;
+        }
+
+        if ("DELETE".equalsIgnoreCase(method) && params.isEmpty() && !path.replaceAll("^/+", "").contains("/")) {
+            buckets.remove(bucketName);
+            sendResponse(ex, 204, "application/xml", "");
+            return;
+        }
+
+        if ("PUT".equalsIgnoreCase(method)) {
+            String body = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            if (params.containsKey("publicAccessBlock")) {
+                b.hasPab = true;
+                b.blockPublic = body.toLowerCase(Locale.ROOT).contains("true");
+                sendResponse(ex, 200, "application/xml", "");
+                return;
+            }
+            if (params.containsKey("policy")) {
+                b.policyJson = body.isBlank() ? null : body;
+                sendResponse(ex, 204, "application/xml", "");
+                return;
+            }
+            if (params.containsKey("acl")) {
+                String canned = String.valueOf(ex.getRequestHeaders().getFirst("x-amz-acl")).toLowerCase(Locale.ROOT);
+                b.publicAcl = canned.contains("public");
+                sendResponse(ex, 200, "application/xml", "");
+                return;
+            }
+            if (params.containsKey("encryption")) {
+                b.encrypted = true;
+                sendResponse(ex, 200, "application/xml", "");
+                return;
+            }
+            if (params.containsKey("versioning")) {
+                b.versioning = body.contains("Enabled") ? "Enabled" : "Suspended";
+                sendResponse(ex, 200, "application/xml", "");
+                return;
+            }
+            if (params.containsKey("logging")) {
+                b.loggingTarget = body.contains("<TargetBucket>") ? bucketName : null;
+                sendResponse(ex, 200, "application/xml", "");
+                return;
+            }
+        }
+
+        if ("DELETE".equalsIgnoreCase(method)) {
+            if (params.containsKey("publicAccessBlock")) { b.hasPab = false; b.blockPublic = false; sendResponse(ex, 204, "application/xml", ""); return; }
+            if (params.containsKey("policy")) { b.policyJson = null; sendResponse(ex, 204, "application/xml", ""); return; }
+            if (params.containsKey("encryption")) { b.encrypted = false; sendResponse(ex, 204, "application/xml", ""); return; }
+            if (params.containsKey("logging")) { b.loggingTarget = null; sendResponse(ex, 204, "application/xml", ""); return; }
         }
 
         if (params.containsKey("location")) {
@@ -240,13 +299,13 @@ public class EmbeddedVirtualLocalStackServer {
         final String name;
         final String creationDate;
         final String region;
-        final boolean hasPab;
-        final boolean blockPublic;
-        final String policyJson;
-        final boolean publicAcl;
-        final boolean encrypted;
-        final String versioning;
-        final String loggingTarget;
+        volatile boolean hasPab;
+        volatile boolean blockPublic;
+        volatile String policyJson;
+        volatile boolean publicAcl;
+        volatile boolean encrypted;
+        volatile String versioning;
+        volatile String loggingTarget;
 
         VirtualBucket(String name, String creationDate, String region, boolean hasPab, boolean blockPublic,
                       String policyJson, boolean publicAcl, boolean encrypted, String versioning, String loggingTarget) {
