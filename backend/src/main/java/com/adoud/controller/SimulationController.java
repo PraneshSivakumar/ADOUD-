@@ -1,0 +1,155 @@
+package com.adoud.controller;
+
+import com.adoud.dto.ApiResponse;
+import com.adoud.entity.S3SecurityFinding;
+import com.adoud.environment.service.EnvironmentService;
+import com.adoud.integration.service.CentralIntegrationService;
+import com.adoud.repository.S3SecurityFindingRepository;
+import com.adoud.s3.scanner.DynamicS3ClientManager;
+import com.adoud.s3.service.S3AuditService;
+import org.springframework.web.bind.annotation.*;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.*;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Provides one-line simulation commands to:
+ * 1) Connect & verify S3 + all 5 modules
+ * 2) Simulate real security errors in LocalStack S3 & re-scan
+ * 3) Resolve the errors in LocalStack S3 & verify fixes
+ */
+@RestController
+@RequestMapping("/api/simulation")
+public class SimulationController {
+
+    private static final String SIM_BUCKET = "adoud-sim-bucket";
+
+    private final DynamicS3ClientManager clientManager;
+    private final S3AuditService s3AuditService;
+    private final S3SecurityFindingRepository findingRepository;
+    private final EnvironmentService environmentService;
+    private final CentralIntegrationService integrationService;
+
+    public SimulationController(
+        DynamicS3ClientManager clientManager,
+        S3AuditService s3AuditService,
+        S3SecurityFindingRepository findingRepository,
+        EnvironmentService environmentService,
+        CentralIntegrationService integrationService
+    ) {
+        this.clientManager = clientManager;
+        this.s3AuditService = s3AuditService;
+        this.findingRepository = findingRepository;
+        this.environmentService = environmentService;
+        this.integrationService = integrationService;
+    }
+
+    @PostMapping("/connect")
+    public ApiResponse<Map<String, Object>> connectAll(
+        @RequestParam(defaultValue = "http://localhost:4566") String endpointUrl
+    ) {
+        clientManager.switchToLocalStack(endpointUrl, "test", "test", "us-east-1");
+        S3Client s3 = clientManager.getClient();
+        ensureSecureBucket(s3, SIM_BUCKET);
+        var s3Scan = s3AuditService.scanAllBuckets();
+        var centralScan = integrationService.runAllScans();
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("s3Status", "CONNECTED");
+        result.put("bucket", SIM_BUCKET);
+        result.put("s3OpenFindings", s3Scan.findingsDetected());
+        result.put("centralStatus", centralScan.overallStatus());
+        return ApiResponse.ok("Services connected and baseline scan completed.", result);
+    }
+
+    @PostMapping("/error")
+    public ApiResponse<Map<String, Object>> simulateError() {
+        S3Client s3 = clientManager.getClient();
+        if (s3 == null || !"localstack".equalsIgnoreCase(clientManager.getSessionInfo().mode())) {
+            clientManager.switchToLocalStack("http://localhost:4566", "test", "test", "us-east-1");
+            s3 = clientManager.getClient();
+        }
+        ensureBucketExists(s3, SIM_BUCKET);
+
+        // Inject 3 real S3 misconfigurations into LocalStack
+        try { s3.deletePublicAccessBlock(DeletePublicAccessBlockRequest.builder().bucket(SIM_BUCKET).build()); } catch (Exception ignored) {}
+        try { s3.deleteBucketEncryption(DeleteBucketEncryptionRequest.builder().bucket(SIM_BUCKET).build()); } catch (Exception ignored) {}
+        String riskyPolicy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicReadRisk\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::" + SIM_BUCKET + "/*\"}]}";
+        s3.putBucketPolicy(PutBucketPolicyRequest.builder().bucket(SIM_BUCKET).policy(riskyPolicy).build());
+
+        var scan = s3AuditService.scanAllBuckets();
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("bucket", SIM_BUCKET);
+        result.put("openFindings", scan.findingsDetected());
+        result.put("status", scan.status());
+        return ApiResponse.ok("Simulated real S3 security issues on " + SIM_BUCKET + ".", result);
+    }
+
+    @PostMapping("/resolve")
+    public ApiResponse<Map<String, Object>> resolveError() {
+        S3Client s3 = clientManager.getClient();
+        if (s3 == null || !"localstack".equalsIgnoreCase(clientManager.getSessionInfo().mode())) {
+            clientManager.switchToLocalStack("http://localhost:4566", "test", "test", "us-east-1");
+            s3 = clientManager.getClient();
+        }
+        ensureSecureBucket(s3, SIM_BUCKET);
+
+        String envId = environmentService.getActiveEnvironmentId();
+        List<S3SecurityFinding> openFindings = findingRepository
+            .findByEnvironmentIdAndBucketNameAndStatus(envId, SIM_BUCKET, "OPEN");
+
+        int resolvedCount = 0;
+        for (S3SecurityFinding f : openFindings) {
+            var res = s3AuditService.verifyFix(f.getId());
+            if (res.verifiedResolved()) {
+                resolvedCount++;
+            }
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("bucket", SIM_BUCKET);
+        result.put("verifiedResolved", resolvedCount);
+        return ApiResponse.ok("Applied fixes on " + SIM_BUCKET + " and verified " + resolvedCount + " finding(s) as RESOLVED.", result);
+    }
+
+    private void ensureBucketExists(S3Client s3, String bucket) {
+        boolean exists = s3.listBuckets().buckets().stream().anyMatch(b -> bucket.equals(b.name()));
+        if (!exists) {
+            s3.createBucket(CreateBucketRequest.builder().bucket(bucket).build());
+        }
+    }
+
+    private void ensureSecureBucket(S3Client s3, String bucket) {
+        ensureBucketExists(s3, bucket);
+        s3.putPublicAccessBlock(PutPublicAccessBlockRequest.builder()
+            .bucket(bucket)
+            .publicAccessBlockConfiguration(PublicAccessBlockConfiguration.builder()
+                .blockPublicAcls(true).ignorePublicAcls(true)
+                .blockPublicPolicy(true).restrictPublicBuckets(true).build())
+            .build());
+        try { s3.deleteBucketPolicy(DeleteBucketPolicyRequest.builder().bucket(bucket).build()); } catch (Exception ignored) {}
+        s3.putBucketAcl(PutBucketAclRequest.builder().bucket(bucket).acl(BucketCannedACL.PRIVATE).build());
+        s3.putBucketEncryption(PutBucketEncryptionRequest.builder()
+            .bucket(bucket)
+            .serverSideEncryptionConfiguration(ServerSideEncryptionConfiguration.builder()
+                .rules(ServerSideEncryptionRule.builder()
+                    .applyServerSideEncryptionByDefault(ServerSideEncryptionByDefault.builder()
+                        .sseAlgorithm(ServerSideEncryption.AES256).build())
+                    .build())
+                .build())
+            .build());
+        s3.putBucketVersioning(PutBucketVersioningRequest.builder()
+            .bucket(bucket)
+            .versioningConfiguration(VersioningConfiguration.builder().status(BucketVersioningStatus.ENABLED).build())
+            .build());
+        s3.putBucketLogging(PutBucketLoggingRequest.builder()
+            .bucket(bucket)
+            .bucketLoggingStatus(BucketLoggingStatus.builder()
+                .loggingEnabled(LoggingEnabled.builder().targetBucket(bucket).targetPrefix(bucket + "-logs/").build())
+                .build())
+            .build());
+    }
+}

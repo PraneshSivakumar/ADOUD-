@@ -11,6 +11,7 @@ public interface S3SecurityFindingRepository extends JpaRepository<S3SecurityFin
     Optional<S3SecurityFinding> findByEnvironmentIdAndBucketNameAndRuleId(String environmentId, String bucketName, String ruleId);
     List<S3SecurityFinding> findByEnvironmentId(String environmentId);
     List<S3SecurityFinding> findByEnvironmentIdAndBucketNameOrderByDetectedAtDesc(String environmentId, String bucketName);
+    List<S3SecurityFinding> findByEnvironmentIdAndBucketNameAndStatus(String environmentId, String bucketName, String status);
     long countByEnvironmentId(String environmentId);
     long countByEnvironmentIdAndStatus(String environmentId, String status);
     long countByEnvironmentIdAndBucketNameAndStatus(String environmentId, String bucketName, String status);
