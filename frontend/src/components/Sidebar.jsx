@@ -8,6 +8,7 @@ import {
   Activity,
   LineChart,
   ShieldAlert,
+  Lightbulb,
   History,
   Settings,
   LogOut,
@@ -18,6 +19,7 @@ const mainLinks = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, live: true, end: true },
   { to: '/s3', label: 'S3 Security', icon: Database, live: true },
   { to: '/findings', label: 'Security Findings', icon: ShieldAlert, live: true },
+  { to: '/recommendations', label: 'Recommendations', icon: Lightbulb, live: true },
   { to: '/scans', label: 'Scan History', icon: History, live: true },
 ];
 

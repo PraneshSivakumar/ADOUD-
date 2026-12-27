@@ -7,6 +7,7 @@ import { OverviewPage } from './pages/OverviewPage';
 import { S3OverviewPage } from './pages/S3OverviewPage';
 import { BucketDetailPage } from './pages/BucketDetailPage';
 import { FindingsPage } from './pages/FindingsPage';
+import { RecommendationsPage } from './pages/RecommendationsPage';
 import { FindingDetailPage } from './pages/FindingDetailPage';
 import { ScanHistoryPage } from './pages/ScanHistoryPage';
 import { ServicePlaceholderPage } from './pages/ServicePlaceholderPage';
@@ -24,6 +25,7 @@ const ROUTE_TITLES = {
   '/': { title: 'Dashboard Overview', subtitle: 'Centralized cloud security posture & AWS service telemetry' },
   '/s3': { title: 'Amazon S3 Security Auditor', subtitle: 'Bucket inventory, configuration inspection & rule auditing' },
   '/findings': { title: 'Security Findings', subtitle: 'Detected misconfigurations, evidence & verification status' },
+  '/recommendations': { title: 'Security Recommendations', subtitle: 'Centralized fix guidance & step-by-step remediation across all 5 modules' },
   '/scans': { title: 'Scan History', subtitle: 'Audit trail of full scans, re-scans & fix verifications' },
   '/ec2': { title: 'EC2 Monitoring', subtitle: 'EC2 instance & security group auditing (Port 8082)' },
   '/iam': { title: 'IAM Security', subtitle: 'IAM user, role, policy & MFA auditing (Port 8081)' },
@@ -196,6 +198,7 @@ function AppLayout() {
             <Route path="/s3" element={<S3OverviewPage showToast={showToast} onMetaChange={setMeta} />} />
             <Route path="/s3/buckets/:bucketName" element={<BucketDetailPage showToast={showToast} />} />
             <Route path="/findings" element={<FindingsPage showToast={showToast} />} />
+            <Route path="/recommendations" element={<RecommendationsPage />} />
             <Route path="/findings/:findingId" element={<FindingDetailPage showToast={showToast} demoMode={meta.demoMode} />} />
             <Route path="/scans" element={<ScanHistoryPage />} />
             <Route path="/ec2" element={<Ec2ModulePage showToast={showToast} />} />
