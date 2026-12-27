@@ -1,6 +1,7 @@
 package com.adoud.modules;
 
 import com.adoud.config.AdoudS3Properties;
+import com.adoud.recommendation.RecommendationService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -19,6 +20,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public class EmbeddedModulesService {
 
     private final AdoudS3Properties properties;
+    private final RecommendationService recommendationService;
 
     private final List<Map<String, Object>> ec2Instances = new CopyOnWriteArrayList<>();
     private final List<Map<String, Object>> ec2SecGroups = new CopyOnWriteArrayList<>();
@@ -47,8 +49,9 @@ public class EmbeddedModulesService {
     private volatile Instant lastSync = Instant.now();
     private volatile boolean simulatedActive = false;
 
-    public EmbeddedModulesService(AdoudS3Properties properties) {
+    public EmbeddedModulesService(AdoudS3Properties properties, RecommendationService recommendationService) {
         this.properties = properties;
+        this.recommendationService = recommendationService;
         seedDemoData();
     }
 
@@ -148,7 +151,7 @@ public class EmbeddedModulesService {
 
     public List<Map<String, Object>> ec2Instances() { return isDemoMode() ? ec2Instances : List.of(); }
     public List<Map<String, Object>> ec2SecGroups() { return isDemoMode() ? ec2SecGroups : List.of(); }
-    public List<Map<String, Object>> ec2Findings() { return isDemoMode() ? ec2Findings : List.of(); }
+    public List<Map<String, Object>> ec2Findings() { return isDemoMode() ? enrichSteps("EC2", ec2Findings) : List.of(); }
     public List<Map<String, Object>> ec2Scans() { return isDemoMode() ? ec2Scans : List.of(); }
 
     public Map<String, Object> runEc2Scan() {
@@ -184,7 +187,7 @@ public class EmbeddedModulesService {
     public List<Map<String, Object>> iamGroups() { return isDemoMode() ? iamGroups : List.of(); }
     public List<Map<String, Object>> iamRoles() { return isDemoMode() ? iamRoles : List.of(); }
     public List<Map<String, Object>> iamPolicies() { return isDemoMode() ? iamPolicies : List.of(); }
-    public List<Map<String, Object>> iamFindings() { return isDemoMode() ? iamFindings : List.of(); }
+    public List<Map<String, Object>> iamFindings() { return isDemoMode() ? enrichSteps("IAM", iamFindings) : List.of(); }
     public List<Map<String, Object>> iamScans() { return isDemoMode() ? iamScans : List.of(); }
 
     public Map<String, Object> runIamScan() {
@@ -215,7 +218,7 @@ public class EmbeddedModulesService {
     }
 
     public List<Map<String, Object>> ctEvents() { return isDemoMode() ? ctEvents : List.of(); }
-    public List<Map<String, Object>> ctFindings() { return isDemoMode() ? ctFindings : List.of(); }
+    public List<Map<String, Object>> ctFindings() { return isDemoMode() ? enrichSteps("CLOUDTRAIL", ctFindings) : List.of(); }
     public List<Map<String, Object>> ctAlerts() { return isDemoMode() ? ctAlerts : List.of(); }
     public List<Map<String, Object>> ctRules() { return ctRules; }
     public List<Map<String, Object>> ctHistory() { return isDemoMode() ? ctHistory : List.of(); }
@@ -258,7 +261,25 @@ public class EmbeddedModulesService {
     public List<Map<String, Object>> cwResources() { return isDemoMode() ? cwResources : List.of(); }
     public List<Map<String, Object>> cwAnomalies() { return isDemoMode() ? cwAnomalies : List.of(); }
     public List<Map<String, Object>> cwAlerts() { return isDemoMode() ? cwAlerts : List.of(); }
-    public List<Map<String, Object>> cwFindings() { return isDemoMode() ? cwFindings : List.of(); }
+    public List<Map<String, Object>> cwFindings() { return isDemoMode() ? enrichSteps("CLOUDWATCH", cwFindings) : List.of(); }
+
+    private List<Map<String, Object>> enrichSteps(String module, List<Map<String, Object>> list) {
+        List<Map<String, Object>> out = new ArrayList<>(list.size());
+        for (Map<String, Object> item : list) {
+            Map<String, Object> copy = new LinkedHashMap<>(item);
+            String title = String.valueOf(copy.getOrDefault("title", ""));
+            String ruleId = String.valueOf(copy.getOrDefault("ruleId", copy.getOrDefault("findingId", "")));
+            var advice = recommendationService.resolveAdvice(module, ruleId, title);
+            if (!copy.containsKey("recommendation") || copy.get("recommendation") == null) {
+                copy.put("recommendation", advice.recommendation());
+            }
+            if (!copy.containsKey("remediationSteps") || copy.get("remediationSteps") == null) {
+                copy.put("remediationSteps", advice.remediationSteps());
+            }
+            out.add(copy);
+        }
+        return out;
+    }
     public List<Map<String, Object>> cwRuns() { return isDemoMode() ? cwRuns : List.of(); }
 
     public Map<String, Object> evaluateCwAnomalies() {
