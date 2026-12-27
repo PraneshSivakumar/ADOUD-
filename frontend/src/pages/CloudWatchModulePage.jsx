@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { LineChart as LineIcon, Server, AlertTriangle, Bell, ShieldAlert, History, Play, RefreshCw } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
 import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
+import { ModuleAlertBanner, ModulePostureAndChecks } from '../components/ModulePostureAndChecks';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -100,12 +101,30 @@ export function CloudWatchModulePage({ showToast }) {
         </div>
       </div>
 
+      <ModuleAlertBanner
+        openCount={overview?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length}
+        moduleLabel="CloudWatch"
+      />
+
       <div className="kpi-grid">
         <StatCard label="Monitored Resources" value={overview?.monitoredResources ?? resources.length} icon={Server} accent />
         <StatCard label="Anomalies Detected" value={overview?.totalAnomalies ?? anomalies.length} icon={AlertTriangle} accent />
         <StatCard label="Open Alerts" value={overview?.openAlerts ?? alerts.filter((a) => a.status === 'OPEN').length} icon={Bell} />
         <StatCard label="Open Findings" value={overview?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length} icon={ShieldAlert} />
       </div>
+
+      <ModulePostureAndChecks
+        moduleLabel="CloudWatch"
+        totalResources={overview?.monitoredResources ?? resources.length}
+        openFindings={overview?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length}
+        checks={[
+          { code: 'CW-CPU-001', label: 'High CPU Utilization' },
+          { code: 'CW-NET-002', label: 'High Network Activity' },
+          { code: 'CW-ALM-003', label: 'Missing Monitoring Alarms' },
+          { code: 'CW-ANM-004', label: 'Abnormal Metric Spikes' },
+          { code: 'CW-THR-005', label: 'Repeated Threshold Breaches' },
+        ]}
+      />
 
       <div className="card">
         <div className="tabs">

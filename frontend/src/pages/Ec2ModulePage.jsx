@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Server, Shield, ShieldAlert, Play, RefreshCw, History, CheckCircle2 } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
 import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
+import { ModuleAlertBanner, ModulePostureAndChecks } from '../components/ModulePostureAndChecks';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -102,12 +103,30 @@ export function Ec2ModulePage({ showToast }) {
         </div>
       </div>
 
+      <ModuleAlertBanner
+        openCount={dashboard?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length}
+        moduleLabel="EC2"
+      />
+
       <div className="kpi-grid">
         <StatCard label="Total EC2 Instances" value={dashboard?.totalInstances ?? instances.length} icon={Server} accent />
         <StatCard label="Running Instances" value={dashboard?.runningInstances ?? 0} icon={CheckCircle2} accent />
         <StatCard label="Security Groups" value={dashboard?.totalSecurityGroups ?? secGroups.length} icon={Shield} />
         <StatCard label="Open EC2 Findings" value={dashboard?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length} icon={ShieldAlert} />
       </div>
+
+      <ModulePostureAndChecks
+        moduleLabel="EC2"
+        totalResources={dashboard?.totalInstances ?? instances.length}
+        openFindings={dashboard?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length}
+        checks={[
+          { code: 'EC2-SG-001', label: 'Insecure Security Groups' },
+          { code: 'EC2-IMDS-002', label: 'IMDSv2 Enforcement' },
+          { code: 'EC2-CPU-003', label: 'High CPU Utilization' },
+          { code: 'EC2-NET-004', label: 'Unusual Network Traffic' },
+          { code: 'EC2-IDLE-005', label: 'Unnecessary Running Instances' },
+        ]}
+      />
 
       <div className="card">
         <div className="tabs">

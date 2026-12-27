@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Activity, ShieldAlert, Bell, Sliders, History, Play, RefreshCw } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
 import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
+import { ModuleAlertBanner, ModulePostureAndChecks } from '../components/ModulePostureAndChecks';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -97,12 +98,30 @@ export function CloudTrailModulePage({ showToast }) {
         </div>
       </div>
 
+      <ModuleAlertBanner
+        openCount={summary?.findingSummary?.byStatus?.OPEN ?? findings.filter((f) => f.status === 'OPEN').length}
+        moduleLabel="CloudTrail"
+      />
+
       <div className="kpi-grid">
         <StatCard label="Events Collected" value={summary?.totalEventsCollected ?? 0} icon={Activity} accent />
         <StatCard label="Open Findings" value={summary?.findingSummary?.byStatus?.OPEN ?? 0} icon={ShieldAlert} accent />
         <StatCard label="Active Alerts" value={summary?.alertSummary?.byStatus?.OPEN ?? 0} icon={Bell} />
         <StatCard label="Failed API Events" value={summary?.failedEventsCount ?? 0} icon={Sliders} />
       </div>
+
+      <ModulePostureAndChecks
+        moduleLabel="CloudTrail"
+        totalResources={summary?.totalEventsCollected ?? events.length}
+        openFindings={summary?.findingSummary?.byStatus?.OPEN ?? findings.filter((f) => f.status === 'OPEN').length}
+        checks={[
+          { code: 'CT-LOG-001', label: 'Trail Logging Enabled' },
+          { code: 'CT-CFG-002', label: 'Trail Configuration Validation' },
+          { code: 'CT-MGT-003', label: 'Management Event Logging' },
+          { code: 'CT-DAT-004', label: 'Data Event Logging' },
+          { code: 'CT-CHG-005', label: 'Unexpected Config Changes' },
+        ]}
+      />
 
       <div className="card">
         <div className="tabs">

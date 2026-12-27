@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { KeyRound, Users, ShieldAlert, Play, RefreshCw, History, FileCheck2 } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
 import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
+import { ModuleAlertBanner, ModulePostureAndChecks } from '../components/ModulePostureAndChecks';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -108,12 +109,30 @@ export function IamModulePage({ showToast }) {
         </div>
       </div>
 
+      <ModuleAlertBanner
+        openCount={overview?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length}
+        moduleLabel="IAM"
+      />
+
       <div className="kpi-grid">
         <StatCard label="IAM Users" value={overview?.totalUsers ?? users.length} icon={Users} accent />
         <StatCard label="IAM Roles" value={overview?.totalRoles ?? roles.length} icon={KeyRound} accent />
         <StatCard label="IAM Policies" value={overview?.totalPolicies ?? policies.length} icon={FileCheck2} />
         <StatCard label="Open Findings" value={overview?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length} icon={ShieldAlert} />
       </div>
+
+      <ModulePostureAndChecks
+        moduleLabel="IAM"
+        totalResources={(overview?.totalUsers ?? users.length) + (overview?.totalRoles ?? roles.length)}
+        openFindings={overview?.openFindings ?? findings.filter((f) => f.status === 'OPEN').length}
+        checks={[
+          { code: 'IAM-MFA-001', label: 'MFA Enforcement' },
+          { code: 'IAM-POL-002', label: 'Overly Permissive Policies' },
+          { code: 'IAM-LPR-003', label: 'Excessive Permissions' },
+          { code: 'IAM-USR-004', label: 'Unused IAM Accounts' },
+          { code: 'IAM-LOG-005', label: 'Suspicious Login Activity' },
+        ]}
+      />
 
       <div className="card">
         <div className="tabs">
