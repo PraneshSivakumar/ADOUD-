@@ -47,4 +47,9 @@ public class CloudWatchModuleController {
     public Map<String, Object> updateAlertStatus(@PathVariable long id, @RequestBody Map<String, String> body) {
         return service.updateCwAlertStatus(id, body.getOrDefault("status", "ACKNOWLEDGED"));
     }
+
+    @PatchMapping("/findings/{id}/status")
+    public Map<String, Object> updateFindingStatus(@PathVariable long id, @RequestBody Map<String, String> body) {
+        return service.updateCwFindingStatus(id, body.getOrDefault("status", "RESOLVED"));
+    }
 }

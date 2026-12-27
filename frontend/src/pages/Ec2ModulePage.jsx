@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Server, Shield, ShieldAlert, Play, RefreshCw, History, CheckCircle2 } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
+import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -173,30 +174,18 @@ export function Ec2ModulePage({ showToast }) {
         )}
 
         {tab === 'Security Findings' && (
-          findings.length === 0 ? (
-            <EmptyState icon={ShieldAlert} title="No EC2 security findings" description="No open misconfigurations detected in EC2." />
-          ) : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Resource</th><th>Title</th><th>Severity</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  {findings.map((f) => (
-                    <tr key={f.id}>
-                      <td className="mono">{f.resourceId || f.instanceId}</td>
-                      <td style={{ fontWeight: 600 }}>{f.title}</td>
-                      <td><SeverityBadge severity={f.severity} /></td>
-                      <td><StatusBadge status={f.status} /></td>
-                      <td>
-                        {f.status !== 'RESOLVED' && (
-                          <button className="btn btn-primary btn-sm" onClick={() => handleVerifyFinding(f.id)}>Verify Fix</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
+          <ModuleFindingsPanel
+            moduleName="EC2"
+            findings={findings}
+            emptyTitle="No EC2 security findings"
+            emptyDescription="No open misconfigurations detected in EC2."
+            actionLabel="Verify Fix"
+            onMarkInProgress={async (id) => {
+              await ec2Fetch(`/findings/${id}/status`, { method: 'PUT', body: JSON.stringify({ status: 'IN_PROGRESS' }) });
+              load();
+            }}
+            onVerifyOrResolve={handleVerifyFinding}
+          />
         )}
 
         {tab === 'Scan History' && (

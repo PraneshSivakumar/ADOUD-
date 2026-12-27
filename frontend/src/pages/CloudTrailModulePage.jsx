@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Activity, ShieldAlert, Bell, Sliders, History, Play, RefreshCw } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
+import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -144,30 +145,21 @@ export function CloudTrailModulePage({ showToast }) {
         )}
 
         {tab === 'Security Findings' && (
-          findings.length === 0 ? <EmptyState icon={ShieldAlert} title="No CloudTrail findings" description="No suspicious CloudTrail patterns detected." /> : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Rule</th><th>Title</th><th>Severity</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  {findings.map((f) => (
-                    <tr key={f.id}>
-                      <td className="mono">{f.ruleId}</td>
-                      <td style={{ fontWeight: 600 }}>{f.title}</td>
-                      <td><SeverityBadge severity={f.severity} /></td>
-                      <td><StatusBadge status={f.status} /></td>
-                      <td>
-                        {f.status !== 'RESOLVED' && (
-                          <button className="btn btn-primary btn-sm" onClick={async () => { await ctFetch(`/findings/${f.id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED' }) }); load(); }}>
-                            Mark Resolved
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
+          <ModuleFindingsPanel
+            moduleName="CLOUDTRAIL"
+            findings={findings}
+            emptyTitle="No CloudTrail findings"
+            emptyDescription="No suspicious CloudTrail patterns detected."
+            actionLabel="Mark Resolved"
+            onMarkInProgress={async (id) => {
+              await ctFetch(`/findings/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'IN_PROGRESS' }) });
+              load();
+            }}
+            onVerifyOrResolve={async (id) => {
+              await ctFetch(`/findings/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED' }) });
+              load();
+            }}
+          />
         )}
 
         {tab === 'Alerts' && (

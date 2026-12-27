@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { KeyRound, Users, ShieldAlert, Play, RefreshCw, History, FileCheck2 } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
+import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -210,28 +211,18 @@ export function IamModulePage({ showToast }) {
         )}
 
         {tab === 'Security Findings' && (
-          findings.length === 0 ? <EmptyState icon={ShieldAlert} title="No IAM security findings" description="Run an IAM scan to check for privilege escalation and MFA issues." /> : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Title</th><th>Identity</th><th>Severity</th><th>Status</th><th>Action</th></tr></thead>
-                <tbody>
-                  {findings.map((f) => (
-                    <tr key={f.id}>
-                      <td style={{ fontWeight: 600 }}>{f.title}</td>
-                      <td className="mono">{f.resourceName || f.entityName || '—'}</td>
-                      <td><SeverityBadge severity={f.severity} /></td>
-                      <td><StatusBadge status={f.status} /></td>
-                      <td>
-                        {f.status !== 'RESOLVED' && (
-                          <button className="btn btn-primary btn-sm" onClick={() => handleResolveFinding(f.id)}>Mark Resolved</button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
+          <ModuleFindingsPanel
+            moduleName="IAM"
+            findings={findings}
+            emptyTitle="No IAM security findings"
+            emptyDescription="Run an IAM scan to check for privilege escalation and MFA issues."
+            actionLabel="Mark Resolved"
+            onMarkInProgress={async (id) => {
+              await iamFetch(`/findings/${encodeURIComponent(id)}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'IN_PROGRESS' }) });
+              load();
+            }}
+            onVerifyOrResolve={handleResolveFinding}
+          />
         )}
 
         {tab === 'Scan History' && (

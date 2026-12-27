@@ -266,4 +266,10 @@ public class EmbeddedModulesService {
             .findFirst().ifPresent(a -> a.put("status", status));
         return map("id", id, "status", status);
     }
+
+    public Map<String, Object> updateCwFindingStatus(long id, String status) {
+        cwFindings.stream().filter(f -> Objects.equals(String.valueOf(f.get("id")), String.valueOf(id)))
+            .findFirst().ifPresent(f -> f.put("status", status));
+        return map("id", id, "status", status);
+    }
 }

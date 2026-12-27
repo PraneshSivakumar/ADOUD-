@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { LineChart as LineIcon, Server, AlertTriangle, Bell, ShieldAlert, History, Play, RefreshCw } from 'lucide-react';
 import { StatCard, SeverityBadge, StatusBadge, LoadingSpinner, ErrorBanner, EmptyState } from '../components/Common';
+import { ModuleFindingsPanel } from '../components/ModuleFindingsPanel';
 import { formatDateTime } from '../utils/formatters';
 
 const API_ROOT = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '');
@@ -193,24 +194,21 @@ export function CloudWatchModulePage({ showToast }) {
         )}
 
         {tab === 'Findings' && (
-          findings.length === 0 ? <EmptyState icon={ShieldAlert} title="No CloudWatch findings" description="No findings generated." /> : (
-            <div className="table-wrap">
-              <table className="table">
-                <thead><tr><th>Code</th><th>Title</th><th>Category</th><th>Severity</th><th>Status</th></tr></thead>
-                <tbody>
-                  {findings.map((f) => (
-                    <tr key={f.id}>
-                      <td className="mono">{f.findingCode}</td>
-                      <td style={{ fontWeight: 600 }}>{f.title}</td>
-                      <td>{f.category}</td>
-                      <td><SeverityBadge severity={f.severity} /></td>
-                      <td><StatusBadge status={f.status} /></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )
+          <ModuleFindingsPanel
+            moduleName="CLOUDWATCH"
+            findings={findings}
+            emptyTitle="No CloudWatch findings"
+            emptyDescription="No findings generated."
+            actionLabel="Mark Resolved"
+            onMarkInProgress={async (id) => {
+              await cwFetch(`/findings/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'IN_PROGRESS' }) });
+              load();
+            }}
+            onVerifyOrResolve={async (id) => {
+              await cwFetch(`/findings/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status: 'RESOLVED' }) });
+              load();
+            }}
+          />
         )}
 
         {tab === 'Monitoring Runs' && (
