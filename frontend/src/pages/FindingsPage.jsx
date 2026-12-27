@@ -42,10 +42,10 @@ export function FindingsPage({ showToast }) {
     load();
   }, [load]);
 
-  const handleResolve = async (findingId) => {
+  const handleStatusChange = async (findingId, nextStatus) => {
     try {
-      await dashboardApi.updateUnifiedFindingStatus(findingId, 'RESOLVED');
-      if (showToast) showToast(`Finding ${findingId} marked RESOLVED.`, 'success');
+      await dashboardApi.updateUnifiedFindingStatus(findingId, nextStatus);
+      if (showToast) showToast(`Finding ${findingId} marked ${nextStatus}.`, 'success');
       await load();
     } catch (err) {
       if (showToast) showToast(err.message, 'error');
@@ -108,6 +108,7 @@ export function FindingsPage({ showToast }) {
         <select className="select" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="ALL">Status: All</option>
           <option value="OPEN">Open</option>
+          <option value="IN_PROGRESS">In Progress</option>
           <option value="RESOLVED">Resolved</option>
         </select>
       </div>
@@ -127,6 +128,7 @@ export function FindingsPage({ showToast }) {
                 <th>Module</th>
                 <th>Resource</th>
                 <th>Title</th>
+                <th>Recommendation &amp; Steps</th>
                 <th>Severity</th>
                 <th>Status</th>
                 <th>Detected</th>
@@ -140,6 +142,19 @@ export function FindingsPage({ showToast }) {
                   <td><span className="badge badge-neutral">{f.moduleName}</span></td>
                   <td className="mono">{f.resourceName || f.resourceId}</td>
                   <td style={{ fontWeight: 600 }}>{f.title}</td>
+                  <td style={{ maxWidth: 320 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 600 }}>{f.recommendation || 'Review security configuration.'}</div>
+                    {f.remediationSteps && (
+                      <details style={{ marginTop: 4 }}>
+                        <summary style={{ fontSize: 11.5, color: 'var(--deep-orange)', cursor: 'pointer' }}>
+                          Remediation steps
+                        </summary>
+                        <pre style={{ margin: '6px 0 0', whiteSpace: 'pre-wrap', fontSize: 11.5, color: 'var(--text-muted)', fontFamily: 'inherit' }}>
+                          {f.remediationSteps}
+                        </pre>
+                      </details>
+                    )}
+                  </td>
                   <td><SeverityBadge severity={f.severity} /></td>
                   <td><StatusBadge status={f.status} /></td>
                   <td>{formatDateTime(f.detectedAt)}</td>
@@ -149,9 +164,16 @@ export function FindingsPage({ showToast }) {
                         View &amp; Verify
                       </Link>
                     ) : f.status !== 'RESOLVED' ? (
-                      <button className="btn btn-secondary btn-sm" onClick={() => handleResolve(f.findingId)}>
-                        Resolve
-                      </button>
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        {f.status !== 'IN_PROGRESS' && (
+                          <button className="btn btn-secondary btn-sm" onClick={() => handleStatusChange(f.findingId, 'IN_PROGRESS')}>
+                            In Progress
+                          </button>
+                        )}
+                        <button className="btn btn-primary btn-sm" onClick={() => handleStatusChange(f.findingId, 'RESOLVED')}>
+                          Resolve
+                        </button>
+                      </div>
                     ) : (
                       <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Resolved</span>
                     )}

@@ -7,6 +7,8 @@ import com.adoud.integration.dto.CentralScanResultDto;
 import com.adoud.integration.dto.UnifiedFindingDto;
 import com.adoud.integration.dto.UnifiedResourceDto;
 import com.adoud.integration.service.CentralIntegrationService;
+import com.adoud.recommendation.RecommendationService;
+import com.adoud.recommendation.SecurityRecommendation;
 import com.adoud.s3.dto.S3ScanHistoryDto;
 import org.springframework.web.bind.annotation.*;
 
@@ -18,9 +20,14 @@ import java.util.Map;
 public class CentralApiController {
 
     private final CentralIntegrationService integrationService;
+    private final RecommendationService recommendationService;
 
-    public CentralApiController(CentralIntegrationService integrationService) {
+    public CentralApiController(
+        CentralIntegrationService integrationService,
+        RecommendationService recommendationService
+    ) {
         this.integrationService = integrationService;
+        this.recommendationService = recommendationService;
     }
 
     @GetMapping("/modules/status")
@@ -82,17 +89,23 @@ public class CentralApiController {
     }
 
     @GetMapping("/recommendations")
-    public ApiResponse<List<Map<String, String>>> getRecommendations() {
-        List<Map<String, String>> recs = integrationService.getAllFindings(null, null, "OPEN").stream()
-            .map(f -> Map.of(
-                "findingId", f.findingId(),
-                "moduleName", f.moduleName(),
-                "resourceName", f.resourceName() != null ? f.resourceName() : f.resourceId(),
-                "severity", f.severity(),
-                "title", f.title(),
-                "recommendation", f.recommendation() != null ? f.recommendation() : ""
-            ))
-            .toList();
-        return ApiResponse.ok(recs);
+    public ApiResponse<List<SecurityRecommendation>> getRecommendations(
+        @RequestParam(required = false) String module,
+        @RequestParam(required = false) String severity,
+        @RequestParam(required = false) String status
+    ) {
+        recommendationService.syncFromFindings(integrationService.getAllFindings(null, null, null));
+        return ApiResponse.ok(recommendationService.listRecommendations(module, severity, status));
+    }
+
+    @PutMapping("/recommendations/{id}/status")
+    public ApiResponse<SecurityRecommendation> updateRecommendationStatus(
+        @PathVariable Long id,
+        @RequestBody Map<String, String> body
+    ) {
+        String status = body.getOrDefault("status", "IN_PROGRESS");
+        SecurityRecommendation updated = recommendationService.updateStatus(id, status)
+            .orElseThrow(() -> new ResourceNotFoundException("Recommendation '" + id + "' not found."));
+        return ApiResponse.ok("Recommendation status updated.", updated);
     }
 }

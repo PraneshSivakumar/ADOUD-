@@ -541,3 +541,32 @@ Run the application locally and open `http://localhost:5173` to view the Overvie
 1. Clone the repository and copy `.env.example` to `.env`.
 2. To add a new AWS module (e.g., EC2), create `com.adoud.ec2.{controller,service,scanner,rules,dto}` mirroring `com.adoud.s3`, write findings to `security_findings` with `service = 'EC2'`, and update `DashboardService.getServiceStatuses()` and `DashboardService.getOverview()`.
 3. Run backend tests with `mvn -f backend/pom.xml test` and frontend dev server with `npm --prefix frontend run dev`.
+
+---
+
+## 45. Common Recommendation Engine Across All Five Modules
+
+ADOUD includes a centralized, rule-based **Common Recommendation Engine** (`com.adoud.recommendation.RecommendationService`) shared by **Amazon S3**, **Amazon EC2**, **AWS IAM**, **AWS CloudTrail**, and **Amazon CloudWatch**.
+
+### Workflow
+
+`Module Monitoring -> Issue Detection -> Risk Analysis -> RecommendationService -> Supabase (security_recommendations) -> Centralized Dashboard`
+
+### Backend Components
+
+- `backend/src/main/java/com/adoud/recommendation/SecurityIssue.java` — common normalized issue record (`issueId`, `moduleName`, `resourceId`, `issueType`, `description`, `severity`, `detectedAt`, `recommendation`, `remediationSteps`, `status`).
+- `backend/src/main/java/com/adoud/recommendation/SecurityRecommendation.java` & `SecurityRecommendationRepository.java` — JPA entity and repository mapped to `security_recommendations` in Supabase/PostgreSQL, deduplicating active issues by `(module_name, resource_id, issue_type)`.
+- `backend/src/main/java/com/adoud/recommendation/RecommendationService.java` — generates severity (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`), actionable recommendations, and step-by-step remediation guidance for S3, EC2, IAM, CloudTrail, CloudWatch, and unknown issue types.
+- `backend/src/main/java/com/adoud/integration/service/CentralIntegrationService.java` — enriches aggregated findings across all 5 modules and uses `JdkClientHttpRequestFactory` (`java.net.http.HttpClient`) so `PATCH` status updates work cleanly.
+
+### API Endpoints
+
+- `GET /api/recommendations?module={ALL|S3|EC2|IAM|CLOUDTRAIL|CLOUDWATCH}&severity={ALL|CRITICAL|HIGH|MEDIUM|LOW}&status={ALL|OPEN|IN_PROGRESS|RESOLVED}` — syncs active findings across all 5 modules and returns persisted recommendations.
+- `PUT /api/recommendations/{id}/status` — updates recommendation status (`OPEN`, `IN_PROGRESS`, `RESOLVED`).
+
+### Testing
+
+```bash
+mvn -f backend/pom.xml test -Dtest=S3SecurityRulesTest,RecommendationServiceTest -DforkCount=0 -o -B
+npm --prefix frontend run build
+```

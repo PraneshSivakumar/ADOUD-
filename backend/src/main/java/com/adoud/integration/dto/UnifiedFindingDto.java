@@ -12,6 +12,7 @@ public record UnifiedFindingDto(
     String severity,        // CRITICAL | HIGH | MEDIUM | LOW | INFORMATIONAL
     String status,          // OPEN | RESOLVED | IGNORED
     String recommendation,
+    String remediationSteps,
     Instant detectedAt,
     Instant lastUpdated,
     Long s3NumericId        // populated for S3 findings to link to Verify Fix

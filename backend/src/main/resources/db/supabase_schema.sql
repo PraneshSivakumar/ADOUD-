@@ -54,11 +54,18 @@ CREATE TABLE IF NOT EXISTS module_status (
 
 CREATE TABLE IF NOT EXISTS security_recommendations (
     id BIGSERIAL PRIMARY KEY,
-    rule_id VARCHAR(60) NOT NULL UNIQUE,
+    rule_id VARCHAR(60),
     module_name VARCHAR(30) NOT NULL,
+    resource_id VARCHAR(255),
+    issue_type VARCHAR(100),
     title VARCHAR(200) NOT NULL,
+    issue_description TEXT,
+    severity VARCHAR(20) DEFAULT 'MEDIUM',
     recommendation TEXT NOT NULL,
     remediation_steps TEXT NOT NULL,
+    status VARCHAR(20) DEFAULT 'OPEN',
+    detected_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 

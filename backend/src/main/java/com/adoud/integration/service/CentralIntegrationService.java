@@ -11,6 +11,7 @@ import com.adoud.integration.dto.CentralScanResultDto;
 import com.adoud.integration.dto.CentralScanResultDto.ModuleScanOutcome;
 import com.adoud.integration.dto.UnifiedFindingDto;
 import com.adoud.integration.dto.UnifiedResourceDto;
+import com.adoud.recommendation.RecommendationService;
 import com.adoud.repository.*;
 import com.adoud.s3.dto.S3ScanHistoryDto;
 import com.adoud.s3.scanner.S3BucketProvider;
@@ -21,10 +22,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestTemplate;
 
+import java.net.http.HttpClient;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -51,6 +53,7 @@ public class CentralIntegrationService {
     private final AuditLogRepository auditLogRepository;
     private final S3BucketProvider s3BucketProvider;
     private final EnvironmentService environmentService;
+    private final RecommendationService recommendationService;
 
     @Value("${adoud.modules.iam-url:http://localhost:8081/api/iam}")
     private String iamBaseUrl;
@@ -73,11 +76,14 @@ public class CentralIntegrationService {
         CloudConnectionRepository connectionRepository,
         AuditLogRepository auditLogRepository,
         S3BucketProvider s3BucketProvider,
-        EnvironmentService environmentService
+        EnvironmentService environmentService,
+        RecommendationService recommendationService
     ) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(2500);
-        factory.setReadTimeout(12000);
+        HttpClient httpClient = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofMillis(2500))
+            .build();
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(Duration.ofMillis(12000));
         this.restTemplate = new RestTemplate(factory);
         this.objectMapper = objectMapper;
         this.s3AuditService = s3AuditService;
@@ -88,6 +94,7 @@ public class CentralIntegrationService {
         this.auditLogRepository = auditLogRepository;
         this.s3BucketProvider = s3BucketProvider;
         this.environmentService = environmentService;
+        this.recommendationService = recommendationService;
     }
 
     public List<ServiceStatusDto> getAllModuleStatuses() {
@@ -106,10 +113,15 @@ public class CentralIntegrationService {
         String envId = environmentService.getActiveEnvironmentId();
         if (matchesModule(moduleFilter, "S3")) {
             for (S3SecurityFinding f : s3FindingRepository.findByEnvironmentId(envId)) {
+                var advice = recommendationService.resolveAdvice("S3", f.getRuleId(), f.getTitle());
+                String rec = (f.getRecommendation() != null && !f.getRecommendation().isBlank())
+                    ? f.getRecommendation() : advice.recommendation();
+                String steps = (f.getRemediationSteps() != null && !f.getRemediationSteps().isBlank())
+                    ? f.getRemediationSteps() : advice.remediationSteps();
                 all.add(new UnifiedFindingDto(
                     f.getFindingCode(), "S3", f.getBucketName(), f.getBucketName(),
                     f.getTitle(), f.getDescription(), f.getSeverity(), f.getStatus(),
-                    f.getRecommendation(), f.getDetectedAt(), f.getUpdatedAt(), f.getId()
+                    rec, steps, f.getDetectedAt(), f.getUpdatedAt(), f.getId()
                 ));
             }
         }
@@ -467,13 +479,16 @@ public class CentralIntegrationService {
         JsonNode items = data != null && data.isArray() ? data : (data != null ? data.path("items") : null);
         if (items != null && items.isArray()) {
             for (JsonNode n : items) {
+                String title = text(n, "title");
+                String desc = textOr(n, "description", title);
+                var advice = recommendationService.resolveAdvice("IAM", title, desc);
                 list.add(new UnifiedFindingDto(
                     "IAM-" + n.path("id").asText(), "IAM",
                     textOr(n, "resourceArn", text(n, "resourceName")),
                     textOr(n, "resourceName", text(n, "entityName")),
-                    text(n, "title"), textOr(n, "description", text(n, "title")),
-                    textOr(n, "severity", "MEDIUM"), textOr(n, "status", "OPEN"),
-                    textOr(n, "recommendation", "Review IAM policy least privilege."),
+                    title, desc,
+                    textOr(n, "severity", advice.severity()), textOr(n, "status", "OPEN"),
+                    textOr(n, "recommendation", advice.recommendation()), advice.remediationSteps(),
                     parseInstant(text(n, "detectedAt")), parseInstant(text(n, "updatedAt")), null
                 ));
             }
@@ -486,13 +501,16 @@ public class CentralIntegrationService {
         JsonNode data = getJson(ec2BaseUrl + "/findings");
         if (data != null && data.isArray()) {
             for (JsonNode n : data) {
+                String title = text(n, "title");
+                String desc = textOr(n, "description", title);
+                var advice = recommendationService.resolveAdvice("EC2", title, desc);
                 list.add(new UnifiedFindingDto(
                     "EC2-" + n.path("id").asText(), "EC2",
                     textOr(n, "resourceId", text(n, "instanceId")),
                     textOr(n, "resourceName", textOr(n, "instanceId", "EC2 Resource")),
-                    text(n, "title"), textOr(n, "description", text(n, "title")),
-                    textOr(n, "severity", "MEDIUM"), textOr(n, "status", "OPEN"),
-                    textOr(n, "recommendation", "Restrict security group or inspect EC2 instance."),
+                    title, desc,
+                    textOr(n, "severity", advice.severity()), textOr(n, "status", "OPEN"),
+                    textOr(n, "recommendation", advice.recommendation()), advice.remediationSteps(),
                     parseInstant(text(n, "detectedAt")), parseInstant(text(n, "updatedAt")), null
                 ));
             }
@@ -507,13 +525,16 @@ public class CentralIntegrationService {
             JsonNode items = data.has("content") ? data.get("content") : data.path("items");
             if (items.isArray()) {
                 for (JsonNode n : items) {
+                    String title = text(n, "title");
+                    String desc = textOr(n, "description", title);
+                    var advice = recommendationService.resolveAdvice("CLOUDTRAIL", text(n, "ruleId"), desc);
                     list.add(new UnifiedFindingDto(
                         "CT-" + n.path("id").asText(), "CLOUDTRAIL",
                         textOr(n, "ruleId", "CLOUDTRAIL"),
                         textOr(n, "eventName", text(n, "ruleId")),
-                        text(n, "title"), textOr(n, "description", text(n, "title")),
-                        textOr(n, "severity", "MEDIUM"), textOr(n, "status", "OPEN"),
-                        textOr(n, "recommendation", "Review CloudTrail event and restrict unauthorized activity."),
+                        title, desc,
+                        textOr(n, "severity", advice.severity()), textOr(n, "status", "OPEN"),
+                        textOr(n, "recommendation", advice.recommendation()), advice.remediationSteps(),
                         parseInstant(text(n, "detectedAt")), parseInstant(text(n, "updatedAt")), null
                     ));
                 }
@@ -527,13 +548,16 @@ public class CentralIntegrationService {
         JsonNode data = getJson(cloudWatchBaseUrl + "/findings?page=0&size=50");
         if (data != null && data.path("items").isArray()) {
             for (JsonNode n : data.path("items")) {
+                String title = text(n, "title");
+                String desc = textOr(n, "description", title);
+                var advice = recommendationService.resolveAdvice("CLOUDWATCH", title, desc);
                 list.add(new UnifiedFindingDto(
                     "CW-" + textOr(n, "findingCode", text(n, "id")), "CLOUDWATCH",
                     textOr(n, "resourceId", "CloudWatch"),
                     textOr(n, "resourceName", textOr(n, "findingCode", "CloudWatch Metric")),
-                    text(n, "title"), textOr(n, "description", text(n, "title")),
-                    textOr(n, "severity", "MEDIUM"), textOr(n, "status", "OPEN"),
-                    textOr(n, "recommendation", "Investigate CloudWatch metric spike or alarm."),
+                    title, desc,
+                    textOr(n, "severity", advice.severity()), textOr(n, "status", "OPEN"),
+                    textOr(n, "recommendation", advice.recommendation()), advice.remediationSteps(),
                     parseInstant(text(n, "detectedAt")), parseInstant(text(n, "updatedAt")), null
                 ));
             }
