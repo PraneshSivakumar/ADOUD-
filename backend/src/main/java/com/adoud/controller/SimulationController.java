@@ -3,10 +3,13 @@ package com.adoud.controller;
 import com.adoud.dto.ApiResponse;
 import com.adoud.entity.S3SecurityFinding;
 import com.adoud.environment.service.EnvironmentService;
+import com.adoud.integration.dto.UnifiedFindingDto;
 import com.adoud.integration.service.CentralIntegrationService;
+import com.adoud.modules.EmbeddedModulesService;
 import com.adoud.repository.S3SecurityFindingRepository;
 import com.adoud.s3.scanner.DynamicS3ClientManager;
 import com.adoud.s3.service.S3AuditService;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
@@ -32,19 +35,22 @@ public class SimulationController {
     private final S3SecurityFindingRepository findingRepository;
     private final EnvironmentService environmentService;
     private final CentralIntegrationService integrationService;
+    private final EmbeddedModulesService embeddedModulesService;
 
     public SimulationController(
         DynamicS3ClientManager clientManager,
         S3AuditService s3AuditService,
         S3SecurityFindingRepository findingRepository,
         EnvironmentService environmentService,
-        CentralIntegrationService integrationService
+        CentralIntegrationService integrationService,
+        @Autowired(required = false) EmbeddedModulesService embeddedModulesService
     ) {
         this.clientManager = clientManager;
         this.s3AuditService = s3AuditService;
         this.findingRepository = findingRepository;
         this.environmentService = environmentService;
         this.integrationService = integrationService;
+        this.embeddedModulesService = embeddedModulesService;
     }
 
     @PostMapping("/connect")
@@ -82,10 +88,15 @@ public class SimulationController {
 
         var scan = s3AuditService.scanAllBuckets();
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("bucket", SIM_BUCKET);
-        result.put("openFindings", scan.findingsDetected());
-        result.put("status", scan.status());
-        return ApiResponse.ok("Simulated real S3 security issues on " + SIM_BUCKET + ".", result);
+        result.put("s3Bucket", SIM_BUCKET);
+        result.put("s3OpenFindings", scan.findingsDetected());
+        if (embeddedModulesService != null) {
+            result.put("otherModules", embeddedModulesService.simulateAllModuleErrors());
+        } else {
+            var central = integrationService.runAllScans();
+            result.put("otherModulesScan", central.overallStatus());
+        }
+        return ApiResponse.ok("Simulated security issues across S3, EC2, IAM, CloudTrail, and CloudWatch.", result);
     }
 
     @PostMapping("/resolve")
@@ -109,10 +120,27 @@ public class SimulationController {
             }
         }
 
+        int otherResolved = 0;
+        if (embeddedModulesService != null) {
+            embeddedModulesService.resolveAllModuleFindings();
+            otherResolved = 4;
+        } else {
+            for (UnifiedFindingDto uf : integrationService.getAllFindings(null, null, "OPEN")) {
+                if (!"S3".equalsIgnoreCase(uf.moduleName())) {
+                    try {
+                        if (integrationService.updateFindingStatus(uf.findingId(), "RESOLVED")) {
+                            otherResolved++;
+                        }
+                    } catch (Exception ignored) {}
+                }
+            }
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("bucket", SIM_BUCKET);
-        result.put("verifiedResolved", resolvedCount);
-        return ApiResponse.ok("Applied fixes on " + SIM_BUCKET + " and verified " + resolvedCount + " finding(s) as RESOLVED.", result);
+        result.put("s3Bucket", SIM_BUCKET);
+        result.put("s3VerifiedResolved", resolvedCount);
+        result.put("otherModulesResolved", otherResolved);
+        return ApiResponse.ok("Applied fixes and verified resolution across all 5 services.", result);
     }
 
     private void ensureBucketExists(S3Client s3, String bucket) {

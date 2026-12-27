@@ -272,4 +272,36 @@ public class EmbeddedModulesService {
             .findFirst().ifPresent(f -> f.put("status", status));
         return map("id", id, "status", status);
     }
+
+    public Map<String, Object> simulateAllModuleErrors() {
+        lastSync = Instant.now();
+        ec2Findings.forEach(f -> f.put("status", "OPEN"));
+        iamFindings.forEach(f -> f.put("status", "OPEN"));
+        ctFindings.forEach(f -> f.put("status", "OPEN"));
+        ctAlerts.forEach(a -> a.put("status", "OPEN"));
+        cwFindings.forEach(f -> f.put("status", "OPEN"));
+        cwAlerts.forEach(a -> a.put("status", "OPEN"));
+        return map(
+            "ec2Open", ec2Findings.size(),
+            "iamOpen", iamFindings.size(),
+            "cloudTrailOpen", ctFindings.size(),
+            "cloudWatchOpen", cwFindings.size()
+        );
+    }
+
+    public Map<String, Object> resolveAllModuleFindings() {
+        lastSync = Instant.now();
+        ec2Findings.forEach(f -> f.put("status", "RESOLVED"));
+        iamFindings.forEach(f -> f.put("status", "RESOLVED"));
+        ctFindings.forEach(f -> f.put("status", "RESOLVED"));
+        ctAlerts.forEach(a -> a.put("status", "ACKNOWLEDGED"));
+        cwFindings.forEach(f -> f.put("status", "RESOLVED"));
+        cwAlerts.forEach(a -> a.put("status", "ACKNOWLEDGED"));
+        return map(
+            "ec2Resolved", ec2Findings.size(),
+            "iamResolved", iamFindings.size(),
+            "cloudTrailResolved", ctFindings.size(),
+            "cloudWatchResolved", cwFindings.size()
+        );
+    }
 }
