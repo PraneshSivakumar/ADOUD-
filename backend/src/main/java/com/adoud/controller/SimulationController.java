@@ -60,6 +60,10 @@ public class SimulationController {
         clientManager.switchToLocalStack(endpointUrl, "test", "test", "us-east-1");
         S3Client s3 = clientManager.getClient();
         ensureSecureBucket(s3, SIM_BUCKET);
+        if (embeddedModulesService != null) {
+            embeddedModulesService.setSimulatedActive(true);
+            embeddedModulesService.resolveAllModuleFindings();
+        }
         var s3Scan = s3AuditService.scanAllBuckets();
         var centralScan = integrationService.runAllScans();
 

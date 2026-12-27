@@ -45,14 +45,20 @@ public class EmbeddedModulesService {
     private final List<Map<String, Object>> cwRuns = new CopyOnWriteArrayList<>();
 
     private volatile Instant lastSync = Instant.now();
+    private volatile boolean simulatedActive = false;
 
     public EmbeddedModulesService(AdoudS3Properties properties) {
         this.properties = properties;
         seedDemoData();
     }
 
+    public void setSimulatedActive(boolean active) {
+        this.simulatedActive = active;
+        this.lastSync = Instant.now();
+    }
+
     public boolean isDemoMode() {
-        return "demo".equalsIgnoreCase(properties.getMode());
+        return simulatedActive || "demo".equalsIgnoreCase(properties.getMode());
     }
 
     private void seedDemoData() {
@@ -274,6 +280,7 @@ public class EmbeddedModulesService {
     }
 
     public Map<String, Object> simulateAllModuleErrors() {
+        this.simulatedActive = true;
         lastSync = Instant.now();
         ec2Findings.forEach(f -> f.put("status", "OPEN"));
         iamFindings.forEach(f -> f.put("status", "OPEN"));
@@ -290,6 +297,7 @@ public class EmbeddedModulesService {
     }
 
     public Map<String, Object> resolveAllModuleFindings() {
+        this.simulatedActive = true;
         lastSync = Instant.now();
         ec2Findings.forEach(f -> f.put("status", "RESOLVED"));
         iamFindings.forEach(f -> f.put("status", "RESOLVED"));

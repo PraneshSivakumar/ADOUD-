@@ -18,7 +18,11 @@ spring:
 adoud:
   modules:
     embedded:
-      enabled: false
+      enabled: ${ADOUD_EMBEDDED_MODULES:true}
+    iam-url: ${ADOUD_IAM_URL:http://127.0.0.1:${PORT:8080}/api/iam}
+    ec2-url: ${ADOUD_EC2_URL:http://127.0.0.1:${PORT:8080}/api/ec2}
+    cloudtrail-url: ${ADOUD_CLOUDTRAIL_URL:http://127.0.0.1:${PORT:8080}/api/cloudtrail}
+    cloudwatch-url: ${ADOUD_CLOUDWATCH_URL:http://127.0.0.1:${PORT:8080}/api/v1/cloudwatch}
 
 logging:
   level:
