@@ -6,10 +6,16 @@ import com.adoud.environment.service.EnvironmentService;
 import com.adoud.integration.dto.UnifiedFindingDto;
 import com.adoud.integration.service.CentralIntegrationService;
 import com.adoud.modules.EmbeddedModulesService;
+import com.adoud.recommendation.SecurityRecommendationRepository;
+import com.adoud.repository.S3BucketRepository;
+import com.adoud.repository.S3ScanHistoryRepository;
 import com.adoud.repository.S3SecurityFindingRepository;
+import com.adoud.s3.scanner.DemoSimulatedBucketProvider;
 import com.adoud.s3.scanner.DynamicS3ClientManager;
+import com.adoud.s3.scanner.S3BucketProvider;
 import com.adoud.s3.service.S3AuditService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.*;
@@ -33,6 +39,10 @@ public class SimulationController {
     private final DynamicS3ClientManager clientManager;
     private final S3AuditService s3AuditService;
     private final S3SecurityFindingRepository findingRepository;
+    private final S3BucketRepository bucketRepository;
+    private final S3ScanHistoryRepository scanHistoryRepository;
+    private final SecurityRecommendationRepository recommendationRepository;
+    private final S3BucketProvider bucketProvider;
     private final EnvironmentService environmentService;
     private final CentralIntegrationService integrationService;
     private final EmbeddedModulesService embeddedModulesService;
@@ -41,6 +51,10 @@ public class SimulationController {
         DynamicS3ClientManager clientManager,
         S3AuditService s3AuditService,
         S3SecurityFindingRepository findingRepository,
+        S3BucketRepository bucketRepository,
+        S3ScanHistoryRepository scanHistoryRepository,
+        SecurityRecommendationRepository recommendationRepository,
+        S3BucketProvider bucketProvider,
         EnvironmentService environmentService,
         CentralIntegrationService integrationService,
         @Autowired(required = false) EmbeddedModulesService embeddedModulesService
@@ -48,6 +62,10 @@ public class SimulationController {
         this.clientManager = clientManager;
         this.s3AuditService = s3AuditService;
         this.findingRepository = findingRepository;
+        this.bucketRepository = bucketRepository;
+        this.scanHistoryRepository = scanHistoryRepository;
+        this.recommendationRepository = recommendationRepository;
+        this.bucketProvider = bucketProvider;
         this.environmentService = environmentService;
         this.integrationService = integrationService;
         this.embeddedModulesService = embeddedModulesService;
@@ -113,11 +131,15 @@ public class SimulationController {
         ensureSecureBucket(s3, SIM_BUCKET);
 
         String envId = environmentService.getActiveEnvironmentId();
-        List<S3SecurityFinding> openFindings = findingRepository
-            .findByEnvironmentIdAndBucketNameAndStatus(envId, SIM_BUCKET, "OPEN");
+        List<S3SecurityFinding> openFindings = findingRepository.findByEnvironmentId(envId).stream()
+            .filter(f -> "OPEN".equalsIgnoreCase(f.getStatus()))
+            .toList();
 
         int resolvedCount = 0;
         for (S3SecurityFinding f : openFindings) {
+            if (bucketProvider instanceof DemoSimulatedBucketProvider demoProvider) {
+                demoProvider.simulateFix(f.getBucketName(), f.getCheckCategory());
+            }
             var res = s3AuditService.verifyFix(f.getId());
             if (res.verifiedResolved()) {
                 resolvedCount++;
@@ -145,6 +167,20 @@ public class SimulationController {
         result.put("s3VerifiedResolved", resolvedCount);
         result.put("otherModulesResolved", otherResolved);
         return ApiResponse.ok("Applied fixes and verified resolution across all 5 services.", result);
+    }
+
+    @PostMapping("/reset")
+    @Transactional
+    public ApiResponse<Map<String, Object>> resetAll() {
+        findingRepository.deleteAll();
+        bucketRepository.deleteAll();
+        scanHistoryRepository.deleteAll();
+        recommendationRepository.deleteAll();
+        if (embeddedModulesService != null) {
+            embeddedModulesService.resolveAllModuleFindings();
+            embeddedModulesService.setSimulatedActive(false);
+        }
+        return ApiResponse.ok("Cleared all findings, buckets, scan history, and recommendations. Ready to start fresh.", Map.of("reset", true));
     }
 
     private void ensureBucketExists(S3Client s3, String bucket) {
