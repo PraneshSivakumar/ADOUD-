@@ -76,10 +76,14 @@ public class SimulationController {
         @RequestParam(defaultValue = "http://localhost:4566") String endpointUrl
     ) {
         environmentService.connectLocalStack(endpointUrl, "us-east-1");
-        S3Client s3 = clientManager.getClient();
-        ensureSecureBucket(s3, SIM_BUCKET);
+        if (bucketProvider instanceof DemoSimulatedBucketProvider demoProvider) {
+            demoProvider.seedCleanBaselineBucket();
+        } else {
+            S3Client s3 = clientManager.getClient();
+            ensureSecureBucket(s3, SIM_BUCKET);
+        }
         if (embeddedModulesService != null) {
-            embeddedModulesService.setSimulatedActive(true);
+            embeddedModulesService.simulateAllModuleErrors();
             embeddedModulesService.resolveAllModuleFindings();
         }
         var s3Scan = s3AuditService.scanAllBuckets();
@@ -95,18 +99,22 @@ public class SimulationController {
 
     @PostMapping("/error")
     public ApiResponse<Map<String, Object>> simulateError() {
-        S3Client s3 = clientManager.getClient();
-        if (s3 == null || !"localstack".equalsIgnoreCase(clientManager.getSessionInfo().mode())) {
-            clientManager.switchToLocalStack("http://localhost:4566", "test", "test", "us-east-1");
-            s3 = clientManager.getClient();
-        }
-        ensureBucketExists(s3, SIM_BUCKET);
+        if (bucketProvider instanceof DemoSimulatedBucketProvider demoProvider) {
+            demoProvider.resetDemoBuckets();
+        } else {
+            S3Client s3 = clientManager.getClient();
+            if (s3 == null || !"localstack".equalsIgnoreCase(clientManager.getSessionInfo().mode())) {
+                clientManager.switchToLocalStack("http://localhost:4566", "test", "test", "us-east-1");
+                s3 = clientManager.getClient();
+            }
+            ensureBucketExists(s3, SIM_BUCKET);
 
-        // Inject 3 real S3 misconfigurations into LocalStack
-        try { s3.deletePublicAccessBlock(DeletePublicAccessBlockRequest.builder().bucket(SIM_BUCKET).build()); } catch (Exception ignored) {}
-        try { s3.deleteBucketEncryption(DeleteBucketEncryptionRequest.builder().bucket(SIM_BUCKET).build()); } catch (Exception ignored) {}
-        String riskyPolicy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicReadRisk\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::" + SIM_BUCKET + "/*\"}]}";
-        s3.putBucketPolicy(PutBucketPolicyRequest.builder().bucket(SIM_BUCKET).policy(riskyPolicy).build());
+            // Inject 3 real S3 misconfigurations into LocalStack
+            try { s3.deletePublicAccessBlock(DeletePublicAccessBlockRequest.builder().bucket(SIM_BUCKET).build()); } catch (Exception ignored) {}
+            try { s3.deleteBucketEncryption(DeleteBucketEncryptionRequest.builder().bucket(SIM_BUCKET).build()); } catch (Exception ignored) {}
+            String riskyPolicy = "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicReadRisk\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::" + SIM_BUCKET + "/*\"}]}";
+            s3.putBucketPolicy(PutBucketPolicyRequest.builder().bucket(SIM_BUCKET).policy(riskyPolicy).build());
+        }
 
         var scan = s3AuditService.scanAllBuckets();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -177,7 +185,7 @@ public class SimulationController {
         bucketRepository.deleteAllInBatch();
         recommendationRepository.deleteAllInBatch();
         if (bucketProvider instanceof DemoSimulatedBucketProvider demoProvider) {
-            demoProvider.resetDemoBuckets();
+            demoProvider.clearDemoBuckets();
         }
         if (embeddedModulesService != null) {
             embeddedModulesService.resetAllModules();

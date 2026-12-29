@@ -35,6 +35,25 @@ public class DemoSimulatedBucketProvider implements S3BucketProvider {
         seedDemoBuckets();
     }
 
+    public void clearDemoBuckets() {
+        buckets.clear();
+    }
+
+    public void seedCleanBaselineBucket() {
+        buckets.clear();
+        Instant now = Instant.now();
+        buckets.put("adoud-prod-secure-vault", new BucketInspectionResult(
+            "adoud-prod-secure-vault", now.minus(10, ChronoUnit.DAYS), "DEMO_SIMULATED", "us-east-1",
+            ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
+            ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"DenyInsecureTransport\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":\"arn:aws:s3:::adoud-prod-secure-vault/*\",\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"),
+            ConfigResult.disabledByOwnership("BucketOwnerEnforced"),
+            ConfigResult.available("BucketOwnerEnforced"),
+            ConfigResult.available(new EncryptionData("AES256", null, true)),
+            ConfigResult.available("Enabled"),
+            ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", "prod-secure-vault/"))
+        ));
+    }
+
     @Override
     public List<BucketBasicInfo> listBuckets() {
         return buckets.values().stream()

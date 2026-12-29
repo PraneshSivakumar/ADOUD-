@@ -328,12 +328,10 @@ public class EmbeddedModulesService {
 
     public void resetAllModules() {
         this.simulatedActive = false;
-        ec2Findings.clear();
-        iamFindings.clear();
-        ctFindings.clear();
-        ctAlerts.clear();
-        cwFindings.clear();
-        cwAlerts.clear();
+        ec2Instances.clear(); ec2SecGroups.clear(); ec2Findings.clear(); ec2Scans.clear();
+        iamUsers.clear(); iamGroups.clear(); iamRoles.clear(); iamPolicies.clear(); iamFindings.clear(); iamScans.clear();
+        ctEvents.clear(); ctFindings.clear(); ctAlerts.clear(); ctRules.clear(); ctHistory.clear();
+        cwResources.clear(); cwAnomalies.clear(); cwAlerts.clear(); cwFindings.clear(); cwRuns.clear();
         lastSync = Instant.now();
     }
 
