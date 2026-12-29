@@ -65,6 +65,10 @@ public class EmbeddedModulesService {
     }
 
     private void seedDemoData() {
+        ec2Instances.clear(); ec2SecGroups.clear(); ec2Findings.clear(); ec2Scans.clear();
+        iamUsers.clear(); iamGroups.clear(); iamRoles.clear(); iamPolicies.clear(); iamFindings.clear(); iamScans.clear();
+        ctEvents.clear(); ctFindings.clear(); ctAlerts.clear(); ctRules.clear(); ctHistory.clear();
+        cwResources.clear(); cwAnomalies.clear(); cwAlerts.clear(); cwFindings.clear(); cwRuns.clear();
         Instant now = Instant.now();
         String region = properties.getRegion() != null ? properties.getRegion() : "ap-south-1";
 
@@ -304,6 +308,9 @@ public class EmbeddedModulesService {
 
     public Map<String, Object> simulateAllModuleErrors() {
         this.simulatedActive = true;
+        if (ec2Findings.isEmpty() && iamFindings.isEmpty() && ctFindings.isEmpty() && cwFindings.isEmpty()) {
+            seedDemoData();
+        }
         lastSync = Instant.now();
         ec2Findings.forEach(f -> f.put("status", "OPEN"));
         iamFindings.forEach(f -> f.put("status", "OPEN"));
@@ -317,6 +324,17 @@ public class EmbeddedModulesService {
             "cloudTrailOpen", ctFindings.size(),
             "cloudWatchOpen", cwFindings.size()
         );
+    }
+
+    public void resetAllModules() {
+        this.simulatedActive = false;
+        ec2Findings.clear();
+        iamFindings.clear();
+        ctFindings.clear();
+        ctAlerts.clear();
+        cwFindings.clear();
+        cwAlerts.clear();
+        lastSync = Instant.now();
     }
 
     public Map<String, Object> resolveAllModuleFindings() {

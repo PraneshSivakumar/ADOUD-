@@ -172,13 +172,12 @@ public class SimulationController {
     @PostMapping("/reset")
     @Transactional
     public ApiResponse<Map<String, Object>> resetAll() {
-        findingRepository.deleteAll();
-        bucketRepository.deleteAll();
-        scanHistoryRepository.deleteAll();
-        recommendationRepository.deleteAll();
+        findingRepository.deleteAllInBatch();
+        scanHistoryRepository.deleteAllInBatch();
+        bucketRepository.deleteAllInBatch();
+        recommendationRepository.deleteAllInBatch();
         if (embeddedModulesService != null) {
-            embeddedModulesService.resolveAllModuleFindings();
-            embeddedModulesService.setSimulatedActive(false);
+            embeddedModulesService.resetAllModules();
         }
         return ApiResponse.ok("Cleared all findings, buckets, scan history, and recommendations. Ready to start fresh.", Map.of("reset", true));
     }
