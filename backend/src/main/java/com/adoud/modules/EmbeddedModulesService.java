@@ -146,7 +146,7 @@ public class EmbeddedModulesService {
     }
 
     public Map<String, Object> ec2ConnectionStatus() {
-        return map("connected", false, "demoMode", isDemoMode(), "accountId", isDemoMode() ? "123456789012 (Simulated)" : null, "region", properties.getRegion());
+        return map("connected", simulatedActive, "demoMode", isDemoMode(), "accountId", isDemoMode() ? "123456789012 (Simulated)" : null, "region", properties.getRegion());
     }
 
     public List<Map<String, Object>> ec2Instances() { return isDemoMode() ? ec2Instances : List.of(); }
@@ -214,7 +214,9 @@ public class EmbeddedModulesService {
     }
 
     public Map<String, Object> ctStatus() {
-        return map("mode", isDemoMode() ? "SIMULATED" : "UNCONFIGURED", "configurationState", isDemoMode() ? "SIMULATED_READY" : "AWAITING_AWS_COLLECTOR", "lastSuccessfulRunAt", lastSync.toString());
+        String mode = simulatedActive ? "LOCALSTACK" : (isDemoMode() ? "SIMULATED" : "UNCONFIGURED");
+        String state = (simulatedActive || isDemoMode()) ? "SIMULATED_READY" : "AWAITING_AWS_COLLECTOR";
+        return map("mode", mode, "configurationState", state, "lastSuccessfulRunAt", lastSync.toString());
     }
 
     public List<Map<String, Object>> ctEvents() { return isDemoMode() ? ctEvents : List.of(); }

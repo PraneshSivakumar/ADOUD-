@@ -57,7 +57,7 @@ public class SimulationController {
     public ApiResponse<Map<String, Object>> connectAll(
         @RequestParam(defaultValue = "http://localhost:4566") String endpointUrl
     ) {
-        clientManager.switchToLocalStack(endpointUrl, "test", "test", "us-east-1");
+        environmentService.connectLocalStack(endpointUrl, "us-east-1");
         S3Client s3 = clientManager.getClient();
         ensureSecureBucket(s3, SIM_BUCKET);
         if (embeddedModulesService != null) {
