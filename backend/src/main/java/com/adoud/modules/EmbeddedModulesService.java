@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Provides embedded module state for EC2, IAM, CloudTrail, and CloudWatch when running
@@ -308,16 +309,48 @@ public class EmbeddedModulesService {
 
     public Map<String, Object> simulateAllModuleErrors() {
         this.simulatedActive = true;
-        if (ec2Findings.isEmpty() && iamFindings.isEmpty() && ctFindings.isEmpty() && cwFindings.isEmpty()) {
-            seedDemoData();
-        }
-        lastSync = Instant.now();
-        ec2Findings.forEach(f -> f.put("status", "OPEN"));
-        iamFindings.forEach(f -> f.put("status", "OPEN"));
-        ctFindings.forEach(f -> f.put("status", "OPEN"));
+        seedDemoData();
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
+        Instant now = Instant.now();
+
+        List<Map<String, Object>> ec2Pool = new ArrayList<>(List.of(
+            map("id", 101L, "findingId", "EC2-SG-001", "resourceId", "sg-0192837465a", "title", "SSH port 22 open to 0.0.0.0/0", "severity", "CRITICAL", "status", "OPEN", "recommendation", "Restrict TCP port 22 ingress to corporate VPN CIDR.", "detectedAt", now.toString()),
+            map("id", 102L, "findingId", "EC2-IMDS-002", "resourceId", "i-0a1b2c3d4e5f001", "title", "IMDSv2 not enforced on EC2 instance", "severity", "HIGH", "status", "OPEN", "recommendation", "Set HttpTokens=required on instance metadata options.", "detectedAt", now.toString()),
+            map("id", 103L, "findingId", "EC2-IDLE-003", "resourceId", "i-0a1b2c3d4e5f002", "title", "Unnecessary running EC2 instance with low CPU", "severity", "MEDIUM", "status", "OPEN", "recommendation", "Stop or terminate the instance if no longer required.", "detectedAt", now.toString())
+        ));
+        Collections.shuffle(ec2Pool, rng);
+        ec2Findings.clear();
+        ec2Findings.addAll(ec2Pool.subList(0, rng.nextInt(1, ec2Pool.size() + 1)));
+
+        List<Map<String, Object>> iamPool = new ArrayList<>(List.of(
+            map("id", "IAM-MFA-001", "resourceId", "ci-deploy-bot", "title", "Console/IAM user lacks MFA enabled", "severity", "HIGH", "status", "OPEN", "recommendation", "Enable hardware or virtual MFA for ci-deploy-bot or convert to IAM role.", "detectedAt", now.toString()),
+            map("id", "IAM-POL-002", "resourceId", "WildcardAdminPolicy", "title", "Customer-managed policy grants *:* on *", "severity", "CRITICAL", "status", "OPEN", "recommendation", "Scope IAM actions and resources to least-privilege ARNs.", "detectedAt", now.toString()),
+            map("id", "IAM-KEY-003", "resourceId", "ci-deploy-bot", "title", "Unused IAM user access key older than 90 days", "severity", "MEDIUM", "status", "OPEN", "recommendation", "Rotate or deactivate unused IAM access keys.", "detectedAt", now.toString())
+        ));
+        Collections.shuffle(iamPool, rng);
+        iamFindings.clear();
+        iamFindings.addAll(iamPool.subList(0, rng.nextInt(1, iamPool.size() + 1)));
+
+        List<Map<String, Object>> ctPool = new ArrayList<>(List.of(
+            map("id", 201L, "ruleId", "CT-ROOT-001", "resourceId", "root", "title", "Root account ConsoleLogin activity detected", "severity", "CRITICAL", "status", "OPEN", "detectedAt", now.toString()),
+            map("id", 202L, "ruleId", "CT-NET-002", "resourceId", "sg-0192837465a", "title", "Security group ingress modified via API", "severity", "MEDIUM", "status", "OPEN", "detectedAt", now.toString()),
+            map("id", 203L, "ruleId", "CT-LOG-003", "resourceId", "adoud-org-trail", "title", "CloudTrail data events logging not configured", "severity", "HIGH", "status", "OPEN", "detectedAt", now.toString())
+        ));
+        Collections.shuffle(ctPool, rng);
+        ctFindings.clear();
+        ctFindings.addAll(ctPool.subList(0, rng.nextInt(1, ctPool.size() + 1)));
         ctAlerts.forEach(a -> a.put("status", "OPEN"));
-        cwFindings.forEach(f -> f.put("status", "OPEN"));
+
+        List<Map<String, Object>> cwPool = new ArrayList<>(List.of(
+            map("id", 601L, "resourceId", "i-0a1b2c3d4e5f001", "title", "Sustained CPU spike anomaly detected on adoud-prod-api", "severity", "HIGH", "status", "OPEN", "detectedAt", now.toString()),
+            map("id", 602L, "resourceId", "i-0a1b2c3d4e5f002", "title", "High outbound network activity threshold exceeded", "severity", "MEDIUM", "status", "OPEN", "detectedAt", now.toString())
+        ));
+        Collections.shuffle(cwPool, rng);
+        cwFindings.clear();
+        cwFindings.addAll(cwPool.subList(0, rng.nextInt(1, cwPool.size() + 1)));
         cwAlerts.forEach(a -> a.put("status", "OPEN"));
+
+        lastSync = now;
         return map(
             "ec2Open", ec2Findings.size(),
             "iamOpen", iamFindings.size(),

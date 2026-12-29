@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Strictly opt-in simulated S3 provider activated ONLY when adoud.s3.mode=demo.
@@ -118,87 +119,105 @@ public class DemoSimulatedBucketProvider implements S3BucketProvider {
 
     private void seedDemoBuckets() {
         Instant now = Instant.now();
+        ThreadLocalRandom rng = ThreadLocalRandom.current();
 
-        buckets.put("adoud-central-access-logs", new BucketInspectionResult(
-            "adoud-central-access-logs", now.minus(120, ChronoUnit.DAYS), "DEMO_SIMULATED",
-            ConfigResult.available("us-east-1"),
-            ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
-            ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"EnforceTLSOnly\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::adoud-central-access-logs\",\"arn:aws:s3:::adoud-central-access-logs/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"),
-            ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
-                new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL"),
-                new AclGrantData("Group", "http://acs.amazonaws.com/groups/s3/LogDelivery", null, null, "WRITE")
-            ))),
-            ConfigResult.available("BucketOwnerPreferred"),
-            ConfigResult.available(new EncryptionData("AES256", null, true)),
-            ConfigResult.available("Enabled"),
-            ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", "self-audit/"))
-        ));
+        // Always include 1-2 secure baseline buckets
+        List<BucketInspectionResult> securePool = List.of(
+            new BucketInspectionResult(
+                "adoud-central-access-logs", now.minus(120, ChronoUnit.DAYS), "DEMO_SIMULATED",
+                ConfigResult.available("us-east-1"),
+                ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
+                ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"EnforceTLSOnly\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::adoud-central-access-logs\",\"arn:aws:s3:::adoud-central-access-logs/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"),
+                ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
+                    new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL"),
+                    new AclGrantData("Group", "http://acs.amazonaws.com/groups/s3/LogDelivery", null, null, "WRITE")
+                ))),
+                ConfigResult.available("BucketOwnerPreferred"),
+                ConfigResult.available(new EncryptionData("AES256", null, true)),
+                ConfigResult.available("Enabled"),
+                ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", "self-audit/"))
+            ),
+            new BucketInspectionResult(
+                "adoud-prod-secure-vault", now.minus(90, ChronoUnit.DAYS), "DEMO_SIMULATED",
+                ConfigResult.available("us-east-1"),
+                ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
+                ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"DenyInsecureTransport\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::adoud-prod-secure-vault/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"),
+                ConfigResult.disabledByOwnership("ACLs are disabled because Object Ownership is set to BucketOwnerEnforced (recommended)."),
+                ConfigResult.available("BucketOwnerEnforced"),
+                ConfigResult.available(new EncryptionData("aws:kms", "arn:aws:kms:us-east-1:000000000000:key/demo-vault-key", true)),
+                ConfigResult.available("Enabled"),
+                ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", "prod-secure-vault/"))
+            )
+        );
+        int secureCount = rng.nextInt(1, securePool.size() + 1);
+        for (int i = 0; i < secureCount; i++) {
+            BucketInspectionResult b = securePool.get(i);
+            buckets.put(b.bucketName(), b);
+        }
 
-        buckets.put("adoud-prod-secure-vault", new BucketInspectionResult(
-            "adoud-prod-secure-vault", now.minus(90, ChronoUnit.DAYS), "DEMO_SIMULATED",
-            ConfigResult.available("us-east-1"),
-            ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
-            ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"DenyInsecureTransport\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::adoud-prod-secure-vault/*\"],\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"),
-            ConfigResult.disabledByOwnership("ACLs are disabled because Object Ownership is set to BucketOwnerEnforced (recommended)."),
-            ConfigResult.available("BucketOwnerEnforced"),
-            ConfigResult.available(new EncryptionData("aws:kms", "arn:aws:kms:us-east-1:000000000000:key/demo-vault-key", true)),
-            ConfigResult.available("Enabled"),
-            ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", "prod-secure-vault/"))
+        // Randomized risky buckets with varying misconfigurations per run
+        List<String> riskyNames = new ArrayList<>(List.of(
+            "adoud-public-assets-risk",
+            "adoud-legacy-uploads",
+            "adoud-analytics-staging",
+            "adoud-backup-archive",
+            "adoud-customer-exports"
         ));
+        Collections.shuffle(riskyNames, rng);
+        List<String> regions = List.of("us-east-1", "ap-south-1", "eu-west-1", "us-west-2");
+        int riskyCount = rng.nextInt(2, riskyNames.size() + 1); // 2 to 5 risky buckets
 
-        buckets.put("adoud-public-assets-risk", new BucketInspectionResult(
-            "adoud-public-assets-risk", now.minus(45, ChronoUnit.DAYS), "DEMO_SIMULATED",
-            ConfigResult.available("us-east-1"),
-            ConfigResult.available(new PublicAccessBlockData(false, false, false, false)),
-            ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicReadGetObject\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::adoud-public-assets-risk/*\"}]}"),
-            ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
-                new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL")
-            ))),
-            ConfigResult.available("ObjectWriter"),
-            ConfigResult.notConfigured("Default server-side encryption is not configured."),
-            ConfigResult.notConfigured("Versioning has never been configured on this bucket."),
-            ConfigResult.notConfigured("Server access logging is not enabled.")
-        ));
+        for (int i = 0; i < riskyCount; i++) {
+            String name = riskyNames.get(i);
+            String region = regions.get(rng.nextInt(regions.size()));
 
-        buckets.put("adoud-legacy-uploads", new BucketInspectionResult(
-            "adoud-legacy-uploads", now.minus(210, ChronoUnit.DAYS), "DEMO_SIMULATED",
-            ConfigResult.available("us-west-2"),
-            ConfigResult.notConfigured("No bucket-level Public Access Block configuration is set."),
-            ConfigResult.notConfigured("No bucket policy is attached."),
-            ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
-                new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL"),
-                new AclGrantData("Group", "http://acs.amazonaws.com/groups/global/AllUsers", null, null, "READ")
-            ))),
-            ConfigResult.available("ObjectWriter"),
-            ConfigResult.available(new EncryptionData("AES256", null, false)),
-            ConfigResult.available("Suspended"),
-            ConfigResult.notConfigured("Server access logging is not enabled.")
-        ));
+            boolean publicPab = rng.nextBoolean();
+            boolean riskyPolicy = rng.nextBoolean();
+            boolean publicAcl = !publicPab && rng.nextInt(3) == 0;
+            boolean missingEnc = rng.nextBoolean();
+            boolean missingVer = rng.nextBoolean();
+            boolean missingLog = rng.nextBoolean();
 
-        buckets.put("adoud-analytics-staging", new BucketInspectionResult(
-            "adoud-analytics-staging", now.minus(30, ChronoUnit.DAYS), "DEMO_SIMULATED",
-            ConfigResult.available("ap-south-1"),
-            ConfigResult.available(new PublicAccessBlockData(true, true, false, true)),
-            ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"BroadAdminAccess\",\"Effect\":\"Allow\",\"Principal\":{\"AWS\":\"arn:aws:iam::123456789012:root\"},\"Action\":\"s3:*\",\"Resource\":[\"arn:aws:s3:::adoud-analytics-staging\",\"arn:aws:s3:::adoud-analytics-staging/*\"]}]}"),
-            ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
-                new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL")
-            ))),
-            ConfigResult.available("BucketOwnerPreferred"),
-            ConfigResult.available(new EncryptionData("AES256", null, true)),
-            ConfigResult.available("Enabled"),
-            ConfigResult.notConfigured("Server access logging is not enabled.")
-        ));
+            // Guarantee at least 1 misconfiguration on each risky bucket
+            if (!publicPab && !riskyPolicy && !publicAcl && !missingEnc && !missingVer && !missingLog) {
+                missingEnc = true;
+                publicPab = true;
+            }
 
-        buckets.put("adoud-backup-archive", new BucketInspectionResult(
-            "adoud-backup-archive", now.minus(180, ChronoUnit.DAYS), "DEMO_SIMULATED",
-            ConfigResult.available("eu-west-1"),
-            ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
-            ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicWriteExposed\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":[\"s3:PutObject\",\"s3:GetObject\"],\"Resource\":\"arn:aws:s3:::adoud-backup-archive/*\"}]}"),
-            ConfigResult.disabledByOwnership("ACLs are disabled because Object Ownership is set to BucketOwnerEnforced (recommended)."),
-            ConfigResult.available("BucketOwnerEnforced"),
-            ConfigResult.notConfigured("Default server-side encryption is not configured."),
-            ConfigResult.available("Enabled"),
-            ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", "backup-archive/"))
-        ));
+            ConfigResult<PublicAccessBlockData> pab = publicPab
+                ? ConfigResult.available(new PublicAccessBlockData(false, false, rng.nextBoolean(), true))
+                : ConfigResult.available(new PublicAccessBlockData(true, true, true, true));
+
+            ConfigResult<String> policy = riskyPolicy
+                ? ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"PublicReadGetObject\",\"Effect\":\"Allow\",\"Principal\":\"*\",\"Action\":\"s3:GetObject\",\"Resource\":\"arn:aws:s3:::" + name + "/*\"}]}")
+                : ConfigResult.notConfigured("No bucket policy is attached.");
+
+            ConfigResult<AclData> acl = publicAcl
+                ? ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
+                    new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL"),
+                    new AclGrantData("Group", "http://acs.amazonaws.com/groups/global/AllUsers", null, null, "READ")
+                )))
+                : ConfigResult.available(new AclData("demo-owner-01", "adoud-demo", List.of(
+                    new AclGrantData("CanonicalUser", null, "demo-owner-01", "adoud-demo", "FULL_CONTROL")
+                )));
+
+            ConfigResult<EncryptionData> enc = missingEnc
+                ? ConfigResult.notConfigured("Default server-side encryption is not configured.")
+                : ConfigResult.available(new EncryptionData("AES256", null, true));
+
+            ConfigResult<String> ver = missingVer
+                ? ConfigResult.available("Suspended")
+                : ConfigResult.available("Enabled");
+
+            ConfigResult<LoggingData> logCfg = missingLog
+                ? ConfigResult.notConfigured("Server access logging is not enabled.")
+                : ConfigResult.available(new LoggingData(true, "adoud-central-access-logs", name + "/"));
+
+            buckets.put(name, new BucketInspectionResult(
+                name, now.minus(rng.nextInt(15, 220), ChronoUnit.DAYS), "DEMO_SIMULATED",
+                ConfigResult.available(region), pab, policy, acl,
+                ConfigResult.available("ObjectWriter"), enc, ver, logCfg
+            ));
+        }
     }
 }
