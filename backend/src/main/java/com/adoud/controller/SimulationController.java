@@ -176,6 +176,9 @@ public class SimulationController {
         scanHistoryRepository.deleteAllInBatch();
         bucketRepository.deleteAllInBatch();
         recommendationRepository.deleteAllInBatch();
+        if (bucketProvider instanceof DemoSimulatedBucketProvider demoProvider) {
+            demoProvider.resetDemoBuckets();
+        }
         if (embeddedModulesService != null) {
             embeddedModulesService.resetAllModules();
         }

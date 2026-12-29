@@ -163,19 +163,10 @@ export function FindingsPage({ showToast }) {
                       <Link to={`/findings/${f.s3NumericId}`} className="btn btn-primary btn-sm">
                         View &amp; Verify
                       </Link>
-                    ) : f.status !== 'RESOLVED' ? (
-                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                        {f.status !== 'IN_PROGRESS' && (
-                          <button className="btn btn-secondary btn-sm" onClick={() => handleStatusChange(f.findingId, 'IN_PROGRESS')}>
-                            In Progress
-                          </button>
-                        )}
-                        <button className="btn btn-primary btn-sm" onClick={() => handleStatusChange(f.findingId, 'RESOLVED')}>
-                          Resolve
-                        </button>
-                      </div>
                     ) : (
-                      <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Resolved</span>
+                      <Link to="/recommendations" className="btn btn-secondary btn-sm">
+                        View Steps
+                      </Link>
                     )}
                   </td>
                 </tr>

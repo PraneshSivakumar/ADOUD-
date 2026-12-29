@@ -30,6 +30,11 @@ public class DemoSimulatedBucketProvider implements S3BucketProvider {
         seedDemoBuckets();
     }
 
+    public void resetDemoBuckets() {
+        buckets.clear();
+        seedDemoBuckets();
+    }
+
     @Override
     public List<BucketBasicInfo> listBuckets() {
         return buckets.values().stream()
