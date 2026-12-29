@@ -26,8 +26,7 @@ public class DemoSimulatedBucketProvider implements S3BucketProvider {
 
     public DemoSimulatedBucketProvider() {
         log.warn("ADOUD started in OPT-IN DEMO_SIMULATED mode (adoud.s3.mode=demo). "
-            + "No live AWS or LocalStack requests will be made.");
-        seedDemoBuckets();
+            + "Starts with 0 buckets until /api/simulation/error or LocalStack Lab creates issues.");
     }
 
     public void resetDemoBuckets() {
