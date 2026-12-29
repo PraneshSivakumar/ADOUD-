@@ -42,7 +42,7 @@ public class DemoSimulatedBucketProvider implements S3BucketProvider {
         buckets.clear();
         Instant now = Instant.now();
         buckets.put("adoud-prod-secure-vault", new BucketInspectionResult(
-            "adoud-prod-secure-vault", now.minus(10, ChronoUnit.DAYS), "DEMO_SIMULATED", "us-east-1",
+            "adoud-prod-secure-vault", now.minus(10, ChronoUnit.DAYS), "DEMO_SIMULATED", ConfigResult.available("us-east-1"),
             ConfigResult.available(new PublicAccessBlockData(true, true, true, true)),
             ConfigResult.available("{\"Version\":\"2012-10-17\",\"Statement\":[{\"Sid\":\"DenyInsecureTransport\",\"Effect\":\"Deny\",\"Principal\":\"*\",\"Action\":\"s3:*\",\"Resource\":\"arn:aws:s3:::adoud-prod-secure-vault/*\",\"Condition\":{\"Bool\":{\"aws:SecureTransport\":\"false\"}}}]}"),
             ConfigResult.disabledByOwnership("BucketOwnerEnforced"),
