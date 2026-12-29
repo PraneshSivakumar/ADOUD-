@@ -153,8 +153,7 @@ export function OverviewPage({ showToast, onMetaChange }) {
         <div>
           <h2>Centralized Cloud Security Overview</h2>
           <p>
-            Unified visibility across ADOUD modules. Amazon S3 Security Auditor is live;
-            other AWS modules are clearly marked <strong>Not Connected</strong> until integrated.
+            Unified visibility across all five ADOUD security modules (S3, EC2, IAM, CloudTrail, CloudWatch).
           </p>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
@@ -173,7 +172,7 @@ export function OverviewPage({ showToast, onMetaChange }) {
         <StatCard
           label="Total Cloud Resources"
           value={overview.totalCloudResources}
-          meta="Across connected modules (S3)"
+          meta="Across connected AWS modules"
           icon={Cloud}
           accent
         />
@@ -188,14 +187,14 @@ export function OverviewPage({ showToast, onMetaChange }) {
           label="Total EC2 Instances"
           unavailable={overview.totalEc2Instances === null}
           value={overview.totalEc2Instances}
-          meta="EC2 module pending integration"
+          meta={overview.totalEc2Instances === null ? 'EC2 module not connected' : 'Monitored EC2 instances'}
           icon={Server}
         />
         <StatCard
           label="Total IAM Identities"
           unavailable={overview.totalIamIdentities === null}
           value={overview.totalIamIdentities}
-          meta="IAM module pending integration"
+          meta={overview.totalIamIdentities === null ? 'IAM module not connected' : 'Audited IAM users & roles'}
           icon={KeyRound}
         />
         <StatCard
