@@ -71,6 +71,11 @@ public class CentralApiController {
         return ApiResponse.ok("Finding status updated.", Map.of("findingId", id, "status", status));
     }
 
+    @PostMapping("/findings/{id}/verify")
+    public ApiResponse<Map<String, Object>> verifyFinding(@PathVariable String id) {
+        return ApiResponse.ok(integrationService.verifyFinding(id));
+    }
+
     @GetMapping("/scans/history")
     public ApiResponse<List<S3ScanHistoryDto>> getCentralScanHistory() {
         return ApiResponse.ok(integrationService.getAllScanHistory());

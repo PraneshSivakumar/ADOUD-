@@ -159,15 +159,12 @@ export function FindingsPage({ showToast }) {
                   <td><StatusBadge status={f.status} /></td>
                   <td>{formatDateTime(f.detectedAt)}</td>
                   <td>
-                    {f.s3NumericId ? (
-                      <Link to={`/findings/${f.s3NumericId}`} className="btn btn-primary btn-sm">
-                        View &amp; Verify
-                      </Link>
-                    ) : (
-                      <Link to="/recommendations" className="btn btn-secondary btn-sm">
-                        View Steps
-                      </Link>
-                    )}
+                    <Link
+                      to={`/findings/${encodeURIComponent(f.s3NumericId || f.findingId)}`}
+                      className="btn btn-primary btn-sm"
+                    >
+                      View &amp; Verify
+                    </Link>
                   </td>
                 </tr>
               ))}

@@ -9,6 +9,9 @@ export const dashboardApi = {
   runAllScans: () => apiRequest('/scans/all', { method: 'POST' }),
   runModuleScan: (moduleKey) => apiRequest(`/scans/${encodeURIComponent(moduleKey)}`, { method: 'POST' }),
   getUnifiedFindings: (params) => apiRequest(`/findings${buildQuery(params)}`),
+  getUnifiedFinding: (id) => apiRequest(`/findings/${encodeURIComponent(id)}`),
+  verifyUnifiedFinding: (id) =>
+    apiRequest(`/findings/${encodeURIComponent(id)}/verify`, { method: 'POST' }),
   updateUnifiedFindingStatus: (id, status) =>
     apiRequest(`/findings/${encodeURIComponent(id)}/status`, {
       method: 'PUT',

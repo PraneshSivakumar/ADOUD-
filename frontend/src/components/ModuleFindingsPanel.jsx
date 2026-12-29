@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { ShieldAlert, ChevronDown, ChevronUp } from 'lucide-react';
 import { SeverityBadge, StatusBadge, EmptyState } from './Common';
 
@@ -28,11 +29,14 @@ export function ModuleFindingsPanel({
             <th>Recommendation &amp; Fix Steps</th>
             <th>Severity</th>
             <th>Status</th>
+            <th>Action</th>
           </tr>
         </thead>
         <tbody>
           {findings.map((f) => {
             const key = f.id || f.findingId || f.findingCode || f.title;
+            const prefix = moduleName === 'CloudTrail' ? 'CT' : moduleName === 'CloudWatch' ? 'CW' : moduleName.toUpperCase();
+            const unifiedId = `${prefix}-${f.findingCode || f.id || f.findingId}`;
             const resource = f.resourceId || f.instanceId || f.resourceName || f.entityName || f.ruleId || f.findingCode || moduleName;
             const recommendation = f.recommendation || `Review ${moduleName} security configuration and apply least-privilege controls.`;
             const steps = (f.remediationSteps || '')
@@ -62,10 +66,15 @@ export function ModuleFindingsPanel({
                   </td>
                   <td><SeverityBadge severity={f.severity} /></td>
                   <td><StatusBadge status={f.status} /></td>
+                  <td>
+                    <Link to={`/findings/${encodeURIComponent(unifiedId)}`} className="btn btn-primary btn-sm">
+                      View &amp; Verify
+                    </Link>
+                  </td>
                 </tr>
                 {isOpen && steps.length > 0 && (
                   <tr>
-                    <td colSpan={5} style={{ background: 'var(--bg-soft)', padding: '14px 16px' }}>
+                    <td colSpan={6} style={{ background: 'var(--bg-soft)', padding: '14px 16px' }}>
                       <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 10 }}>
                         Step-by-Step Procedure to Resolve ({f.title})
                       </div>

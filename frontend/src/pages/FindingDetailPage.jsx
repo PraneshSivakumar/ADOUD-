@@ -2,6 +2,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ShieldCheck, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 import { s3Api } from '../api/s3Api';
+import { dashboardApi } from '../api/dashboardApi';
 import {
   SeverityBadge,
   StatusBadge,
@@ -20,11 +21,31 @@ export function FindingDetailPage({ showToast, demoMode }) {
   const [stepWarning, setStepWarning] = useState(null);
   const [error, setError] = useState(null);
 
+  const isS3Numeric = /^\d+$/.test(String(findingId || ''));
+
+  const normalizeUnified = (u) => {
+    if (!u) return null;
+    if (u.findingCode && u.bucketName !== undefined) return u;
+    return {
+      ...u,
+      findingCode: u.findingId,
+      ruleId: u.moduleName,
+      bucketName: u.resourceName || u.resourceId || u.moduleName,
+      dataSource: u.moduleName,
+      description: u.description || u.title,
+      riskExplanation: u.recommendation || `Security issue detected by ${u.moduleName} auditor.`,
+      evidence: `Module: ${u.moduleName} | Resource: ${u.resourceId || u.resourceName || 'N/A'} | Status: ${u.status}`,
+      severityRuleBasis: `Assigned severity ${u.severity} by ADOUD ${u.moduleName} security rules.`,
+    };
+  };
+
   const load = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const f = await s3Api.getFinding(findingId);
+      const f = isS3Numeric
+        ? await s3Api.getFinding(findingId)
+        : normalizeUnified(await dashboardApi.getUnifiedFinding(findingId));
       setFinding(f);
       setCheckedSteps({});
       setStepWarning(null);
@@ -33,7 +54,7 @@ export function FindingDetailPage({ showToast, demoMode }) {
     } finally {
       setLoading(false);
     }
-  }, [findingId]);
+  }, [findingId, isS3Numeric]);
 
   useEffect(() => {
     load();
@@ -65,9 +86,11 @@ export function FindingDetailPage({ showToast, demoMode }) {
     setVerifying(true);
     setVerifyResult(null);
     try {
-      const res = await s3Api.verifyFix(findingId);
+      const res = isS3Numeric
+        ? await s3Api.verifyFix(findingId)
+        : await dashboardApi.verifyUnifiedFinding(findingId);
       setVerifyResult(res);
-      setFinding(res.finding);
+      setFinding(isS3Numeric ? res.finding : normalizeUnified(res.finding));
       if (res.verifiedResolved) {
         showToast('Fix verified! Finding status updated to RESOLVED.', 'success');
       } else {
@@ -99,10 +122,16 @@ export function FindingDetailPage({ showToast, demoMode }) {
           </div>
           <p style={{ margin: '6px 0 0', fontSize: 12.5, color: 'var(--text-muted)' }}>
             Finding ID: <span className="mono">{finding.findingCode}</span> · Rule:{' '}
-            <span className="mono">{finding.ruleId}</span> · Bucket:{' '}
-            <Link to={`/s3/buckets/${encodeURIComponent(finding.bucketName)}`} className="mono" style={{ color: 'var(--deep-orange)', fontWeight: 600 }}>
-              {finding.bucketName}
-            </Link>{' '}
+            <span className="mono">{finding.ruleId}</span> · Resource:{' '}
+            {isS3Numeric ? (
+              <Link to={`/s3/buckets/${encodeURIComponent(finding.bucketName)}`} className="mono" style={{ color: 'var(--deep-orange)', fontWeight: 600 }}>
+                {finding.bucketName}
+              </Link>
+            ) : (
+              <span className="mono" style={{ color: 'var(--deep-orange)', fontWeight: 600 }}>
+                {finding.bucketName}
+              </span>
+            )}{' '}
             · Source: <strong>{finding.dataSource}</strong>
           </p>
         </div>

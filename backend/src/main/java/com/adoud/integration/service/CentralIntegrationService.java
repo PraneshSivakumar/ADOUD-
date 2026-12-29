@@ -565,6 +565,39 @@ public class CentralIntegrationService {
         return list;
     }
 
+    public Map<String, Object> verifyFinding(String id) {
+        UnifiedFindingDto f = getAllFindings(null, null, null).stream()
+            .filter(item -> item.findingId().equalsIgnoreCase(id)
+                || (item.s3NumericId() != null && String.valueOf(item.s3NumericId()).equals(id)))
+            .findFirst()
+            .orElseThrow(() -> new com.adoud.exception.ResourceNotFoundException("Finding '" + id + "' not found."));
+
+        if (f.s3NumericId() != null) {
+            var s3Res = s3AuditService.verifyFix(f.s3NumericId());
+            Map<String, Object> out = new LinkedHashMap<>();
+            out.put("verifiedResolved", s3Res.verifiedResolved());
+            out.put("previousStatus", s3Res.previousStatus());
+            out.put("currentStatus", s3Res.currentStatus());
+            out.put("verifiedAt", s3Res.verifiedAt());
+            out.put("reason", s3Res.reason());
+            out.put("finding", s3Res.finding());
+            return out;
+        }
+
+        boolean resolved = "RESOLVED".equalsIgnoreCase(f.status());
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("verifiedResolved", resolved);
+        out.put("previousStatus", f.status());
+        out.put("currentStatus", f.status());
+        out.put("verifiedAt", Instant.now());
+        out.put("reason", resolved
+            ? "Verified: " + f.moduleName() + " finding has been resolved."
+            : "Fix not yet verified: " + f.moduleName() + " finding '" + f.title()
+              + "' is still " + f.status() + ". Apply the remediation steps (or run /api/simulation/resolve) and re-check.");
+        out.put("finding", f);
+        return out;
+    }
+
     private boolean matchesModule(String filter, String module) {
         return filter == null || filter.isBlank() || "ALL".equalsIgnoreCase(filter) || filter.equalsIgnoreCase(module);
     }
