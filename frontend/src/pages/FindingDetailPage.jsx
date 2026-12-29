@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, ShieldCheck, CheckCircle2, AlertTriangle, Wrench, Info } from 'lucide-react';
+import { ArrowLeft, ShieldCheck, CheckCircle2, AlertTriangle, Info } from 'lucide-react';
 import { s3Api } from '../api/s3Api';
 import {
   SeverityBadge,
@@ -15,7 +15,6 @@ export function FindingDetailPage({ showToast, demoMode }) {
   const [finding, setFinding] = useState(null);
   const [loading, setLoading] = useState(true);
   const [verifying, setVerifying] = useState(false);
-  const [simulating, setSimulating] = useState(false);
   const [verifyResult, setVerifyResult] = useState(null);
   const [checkedSteps, setCheckedSteps] = useState({});
   const [stepWarning, setStepWarning] = useState(null);
@@ -81,25 +80,6 @@ export function FindingDetailPage({ showToast, demoMode }) {
     }
   };
 
-  const handleSimulateDemoFix = async () => {
-    if (!allStepsCompleted) {
-      const msg = `Check off all ${consoleSteps.length} remediation steps first before simulating/verifying the fix.`;
-      setStepWarning(msg);
-      if (showToast) showToast(msg, 'error');
-      return;
-    }
-    setStepWarning(null);
-    setSimulating(true);
-    try {
-      const msg = await s3Api.simulateDemoFix(findingId);
-      showToast(msg, 'success');
-    } catch (err) {
-      showToast(err.message, 'error');
-    } finally {
-      setSimulating(false);
-    }
-  };
-
   if (loading) return <LoadingSpinner label="Loading finding details…" />;
   if (error) return <ErrorBanner title="Finding Error" message={error} onRetry={load} />;
 
@@ -128,17 +108,6 @@ export function FindingDetailPage({ showToast, demoMode }) {
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-          {(demoMode || finding.dataSource === 'DEMO_SIMULATED') && !isResolved && (
-            <button
-              className="btn btn-secondary"
-              onClick={handleSimulateDemoFix}
-              disabled={simulating || verifying}
-              title="Available strictly in DEMO_SIMULATED mode to test Verify Fix without AWS/LocalStack."
-            >
-              <Wrench size={14} />
-              {simulating ? 'Simulating…' : 'Simulate Manual Fix (Demo)'}
-            </button>
-          )}
           <button
             className="btn btn-primary"
             onClick={handleVerifyFix}
