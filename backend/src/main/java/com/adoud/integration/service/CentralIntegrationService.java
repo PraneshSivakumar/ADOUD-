@@ -392,7 +392,9 @@ public class CentralIntegrationService {
             if (dash == null) throw new IllegalStateException("Empty EC2 response");
             boolean connected = conn != null && conn.path("connected").asBoolean(false);
             boolean demo = conn != null && conn.path("demoMode").asBoolean(false);
-            String status = connected ? "CONNECTED" : (demo ? "SIMULATED" : "NOT_CONNECTED");
+            String status = (s3BucketProvider.isDemoMode() || demo)
+                ? "SIMULATED"
+                : (connected ? "CONNECTED" : "NOT_CONNECTED");
             return new ServiceStatusDto("ec2", "Amazon EC2 Resource Intelligence",
                 "Monitors EC2 instances, security groups, exposed ports, and utilization.",
                 status, true,
@@ -416,7 +418,7 @@ public class CentralIntegrationService {
             long identities = ov.path("totalUsers").asLong(0) + ov.path("totalRoles").asLong(0);
             long open = ov.path("openFindings").asLong(0);
             String mode = textOr(ov, "scanMode", "SIMULATED");
-            String status = "SIMULATED".equalsIgnoreCase(mode) ? "SIMULATED" : "CONNECTED";
+            String status = (s3BucketProvider.isDemoMode() || "SIMULATED".equalsIgnoreCase(mode)) ? "SIMULATED" : "CONNECTED";
             return new ServiceStatusDto("iam", "AWS IAM Permission Auditor",
                 "Audits IAM users, roles, policies, MFA enforcement, and excessive permissions.",
                 status, true, identities, ov.path("totalFindings").asLong(open), open,
@@ -438,7 +440,9 @@ public class CentralIntegrationService {
             long totalFindings = rep.path("findingSummary").path("totalFindings").asLong(0);
             long openFindings = rep.path("findingSummary").path("byStatus").path("OPEN").asLong(0);
             String mode = st != null ? textOr(st, "mode", "LOCALSTACK") : "LOCALSTACK";
-            String status = "UNCONFIGURED".equalsIgnoreCase(mode) ? "DEGRADED" : "CONNECTED";
+            String status = "UNCONFIGURED".equalsIgnoreCase(mode)
+                ? "DEGRADED"
+                : ((s3BucketProvider.isDemoMode() || "SIMULATED".equalsIgnoreCase(mode)) ? "SIMULATED" : "CONNECTED");
             return new ServiceStatusDto("cloudtrail", "AWS CloudTrail Activity Detector",
                 "Analyzes API call trails to detect suspicious actions and unauthorized access.",
                 status, true, events, totalFindings, openFindings,
@@ -457,7 +461,7 @@ public class CentralIntegrationService {
             JsonNode health = getJson(cloudWatchBaseUrl + "/dashboard/health");
             if (ov == null) throw new IllegalStateException("Empty CloudWatch response");
             String ds = health != null ? textOr(health, "dataSource", "SIMULATED") : "SIMULATED";
-            String status = "SIMULATED".equalsIgnoreCase(ds) ? "SIMULATED" : "CONNECTED";
+            String status = (s3BucketProvider.isDemoMode() || "SIMULATED".equalsIgnoreCase(ds)) ? "SIMULATED" : "CONNECTED";
             long resources = ov.path("monitoredResources").asLong(ov.path("totalResources").asLong(0));
             long openAlerts = ov.path("openAlerts").asLong(0);
             long totalFindings = ov.path("openFindings").asLong(openAlerts);
